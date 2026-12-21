@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+cache/
+broadcast/
+deployments/
+coverage/
+.env
+.env.*
+*.log
+*.tgz
+.DS_Store
