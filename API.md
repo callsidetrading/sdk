@@ -41,10 +41,14 @@ sells that in parts. Through this API such a sale is refused, and you choose the
 | `approval_required` | Expect the owner to approve or sign the order before it can trade                         |
 | `blocked`           | Show `detail` to the owner. Use `code` to distinguish a limit from a read-only connection |
 
-`leftTodayUsd` is the remaining daily limit before this trade, accounting for queued and submitting orders. It is
-`null` for wallet requests. A quote reserves nothing and uses up none of the daily limit. Asked with the owner's wallet,
-it checks no connection limits, since the owner's own orders have none. Prices and limits are checked again when the
-order is placed.
+`leftTodayUsd` estimates how much of the daily limit would remain if all open approval requests went through.
+It also counts orders that are queued or being submitted. The estimate never falls below zero. Cancelling a
+request or letting it expire releases its share. An approval request does not reserve funds. The owner can
+choose which requests to approve. Each approval checks the daily limit against fills and orders already on
+their way to execution.
+
+A quote uses none of the daily limit. For wallet requests, `leftTodayUsd` is `null` because the owner's orders
+have no connection limits. Callside checks prices and limits again when an order is placed.
 If there is no usable price, the endpoint returns the usual error.
 
 ## Place an order
@@ -121,14 +125,14 @@ When an assistant sells a whole holding worth more than the limit per trade, it 
 
 Ask for the order again until it has an outcome:
 
-| Status                 | What it means                                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| `awaiting_approval`    | The owner approves each trade on this connection. Send them `approvalUrl`. It works for 15 minutes     |
-| `queued`, `submitting` | On its way. A fill takes a few seconds                                                                 |
-| `held`                 | Waits up to 24 hours for trading to resume. Price and limits are checked again before execution       |
-| `filled`               | Done. `filled` has the shares, the dollars, the price and the fee, and `tx` the transaction            |
-| `failed`, `expired`    | It didn't trade. `detail` says why in words, and `code` stays the same between versions                |
-| `cancelled`            | Someone called it off                                                                                  |
+| Status                 | What it means                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `awaiting_approval`    | The owner approves each trade on this connection. Send them `approvalUrl`. It works for 15 minutes |
+| `queued`, `submitting` | On its way. A fill takes a few seconds                                                             |
+| `held`                 | Waits up to 24 hours for trading to resume. Price and limits are checked again before execution    |
+| `filled`               | Done. `filled` has the shares, the dollars, the price and the fee, and `tx` the transaction        |
+| `failed`, `expired`    | It didn't trade. `detail` says why in words, and `code` stays the same between versions            |
+| `cancelled`            | Someone called it off                                                                              |
 
 ## Stop and limit orders
 
