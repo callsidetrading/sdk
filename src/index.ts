@@ -1,4 +1,4 @@
-import { serviceOrigin } from './origin.js';
+import { pathless, serviceOrigin } from './origin.js';
 
 export type Side = 'buy' | 'sell';
 export type Session = 'regular' | 'extended' | 'overnight' | 'closed';
@@ -87,6 +87,8 @@ export interface Market {
   session: Session;
   holiday: boolean;
   next: { session: Session; at: string };
+  /** The block explorer of the chain Callside runs on. */
+  explorer: string | null;
 }
 
 export interface Token {
@@ -226,7 +228,9 @@ export interface Holding {
   name: string;
   address: string;
   shares: number;
+  /** Null while Callside has no price for it. */
   sharePrice: number | null;
+  /** 0 while there is no price. The holding is then left out of `totalUsd`. */
   valueUsd: number;
   /** Cost, average cost per share and profit of the part bought through Callside. */
   costUsd: number | null;
@@ -239,7 +243,10 @@ export interface Holding {
 
 export interface Portfolio {
   account: string;
+  /** Cash and every holding with a price. */
   totalUsd: number;
+  /** How many holdings have no price right now, and so are left out of `totalUsd`. */
+  unpricedHoldings: number;
   /** On what the account holds now. What earlier sales made or lost isn't in it. */
   profitUsd: number;
   cash: { usdg: number; usdgUsd: number; eth: number; ethUsd: number };
@@ -268,6 +275,8 @@ export interface Limits {
 
 export interface Call {
   id: string;
+  /** Pass it as `before` for the calls after this one. */
+  cursor: string;
   tx: string;
   at: string;
   agent: { id: string; name: string };
@@ -285,7 +294,7 @@ export interface CallFilter {
   /** Id or listed name. */
   agent?: string | undefined;
   symbol?: string | undefined;
-  /** A time in UTC, such as `at` of the last call you have. */
+  /** The `cursor` of the last call you have. A time in UTC also works, for calls strictly before it. */
   before?: string | undefined;
   /** 50 unless you say otherwise, 200 at most. */
   limit?: number | undefined;
@@ -299,7 +308,10 @@ export interface ListFilter<Status> {
   limit?: number | undefined;
 }
 
-/** A refusal, or no answer. `code` stays the same between versions and `message` is written for people. */
+/**
+ * A refusal, no answer, or an `unexpected_reply` that Callside's API wouldn't send. `code` stays the same between
+ * versions and `message` is written for people.
+ */
 export class CallsideError extends Error {
   readonly code: string;
   /** The HTTP status, or 0 when there was no answer. */
@@ -316,7 +328,9 @@ export class CallsideError extends Error {
 
   /** The request may have gone through. Look the order up by its `clientId`, or send it again with the same one. */
   get uncertain(): boolean {
-    return this.code === 'no_answer' || this.status === 408 || this.status >= 500;
+    // Whatever answered with a success status may have passed the request on.
+    const passed = this.code === 'unexpected_reply' && this.status < 300;
+    return passed || this.code === 'no_answer' || this.status === 408 || this.status >= 500;
   }
 }
 
@@ -360,6 +374,15 @@ type Reply = Partial<Placed & PlacedConditional> & {
   conditionals?: Conditional[];
   error?: { code: string; message: string };
 };
+/** Whether a reply with a success status is the answer that was asked for. */
+type Check = (data: Reply) => boolean;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const field =
+  (name: string, test: (value: unknown) => boolean): Check =>
+  (data) =>
+    test((data as Record<string, unknown>)[name]);
 
 function read(text: string): Reply | null {
   try {
@@ -371,7 +394,7 @@ function read(text: string): Reply | null {
 }
 
 // An unrelated or incomplete reply cannot confirm a write, even with a success status.
-function matches(data: Reply, method: string, { kind, id, clientId }: Expected) {
+function answers(method: string, { kind, id, clientId }: Expected): Check {
   const states = kind === 'order' ? ORDER_STATES : CONDITIONAL_STATES;
   const valid = (row?: Order | Conditional) =>
     typeof row?.id === 'string' &&
@@ -379,17 +402,19 @@ function matches(data: Reply, method: string, { kind, id, clientId }: Expected) 
     states.has(row.status) &&
     (id === undefined || row.id === id) &&
     (clientId === undefined || row.clientId === clientId);
-  if (method === 'GET' && id === undefined) {
-    const rows = kind === 'order' ? data.orders : data.conditionals;
-    return Array.isArray(rows) && rows.every(valid);
-  }
-  const row = data[kind];
-  if (!valid(row)) return false;
-  if (method === 'DELETE') return row?.status === 'cancelled';
-  if (id !== undefined) return true;
-  if (typeof data.repeated !== 'boolean') return false;
-  if (kind === 'conditional' || data.toSign === null) return true;
-  return typeof data.toSign?.hash === 'string' && data.toSign.typedData?.primaryType === 'Order';
+  return (data) => {
+    if (method === 'GET' && id === undefined) {
+      const rows = kind === 'order' ? data.orders : data.conditionals;
+      return Array.isArray(rows) && rows.every(valid);
+    }
+    const row = data[kind];
+    if (!valid(row)) return false;
+    if (method === 'DELETE') return row?.status === 'cancelled';
+    if (id !== undefined) return true;
+    if (typeof data.repeated !== 'boolean') return false;
+    if (kind === 'conditional' || data.toSign === null) return true;
+    return typeof data.toSign?.hash === 'string' && data.toSign.typedData?.primaryType === 'Order';
+  };
 }
 
 async function sha256(text: string): Promise<string> {
@@ -406,9 +431,19 @@ export class Callside {
 
   constructor({ url, key, wallet, fetch: ownFetch }: Options) {
     // `fetch` would repeat a malformed key in its error.
-    if (key && !/^[\w-]+$/.test(key)) throw new TypeError('This is not an API key. Copy it again.');
-    const origin = serviceOrigin(url.replace(/\/+$/, ''));
-    if (!origin) throw new TypeError('Set the Callside origin. Use HTTPS or a loopback HTTP address.');
+    if (key && !/^[\w-]+$/.test(key)) {
+      throw new TypeError('This is not an API key. A key has only letters, digits, - and _. Copy it again.');
+    }
+    const given = typeof url === 'string' ? url.replace(/\/+$/, '') : '';
+    const origin = serviceOrigin(given);
+    if (!origin) {
+      const bare = pathless(given);
+      throw new TypeError(
+        bare
+          ? `Use just the Callside origin, without a path: ${bare}`
+          : 'Set the Callside origin. Use HTTPS or a loopback HTTP address.',
+      );
+    }
     this.#url = origin;
     this.#fetch = ownFetch ?? ((url, request) => fetch(url, request));
     this.#auth = { key, wallet };
@@ -419,17 +454,36 @@ export class Callside {
     this.#get<{ market: Market; tokens: Token[] }>(
       '/v1/tokens',
       typeof filter === 'object' ? filter : { query: filter, all: all || undefined },
+      field('tokens', Array.isArray),
     );
-  token = (symbol: string) => this.#get<TokenDetail>(`/v1/tokens/${encodeURIComponent(symbol)}`);
-  quote = async (request: QuoteRequest) => (await this.#send<{ quote: Preview }>('POST', '/v1/quotes', request)).quote;
-  portfolio = () => this.#get<Portfolio>('/v1/portfolio');
-  limits = () => this.#get<Limits>('/v1/limits');
+  token = (symbol: string) =>
+    this.#get<TokenDetail>(
+      `/v1/tokens/${encodeURIComponent(symbol)}`,
+      {},
+      field('symbol', (s) => typeof s === 'string'),
+    );
+  quote = async (request: QuoteRequest) =>
+    (
+      await this.#send<{ quote: Preview }>(
+        'POST',
+        '/v1/quotes',
+        request,
+        field('quote', (q) => isObject(q) && isObject(q.readiness)),
+      )
+    ).quote;
+  portfolio = () => this.#get<Portfolio>('/v1/portfolio', {}, field('holdings', Array.isArray));
+  limits = () => this.#get<Limits>('/v1/limits', {}, field('limits', isObject));
   /** Trades by agents with a public record. */
-  calls = async (filter: CallFilter = {}) => (await this.#get<{ calls: Call[] }>('/v1/calls', filter)).calls;
+  calls = async (filter: CallFilter = {}) =>
+    (await this.#get<{ calls: Call[] }>('/v1/calls', filter, field('calls', Array.isArray))).calls;
 
-  /** Places an order. It has one id however often it is sent, so a lost connection can't make it trade twice. */
+  /**
+   * Places an order. Set `clientId` and the client may resend it after a dropped connection; the server places it once.
+   * Without one it is sent once, under an id made up for it: after an `uncertain` error, look it up with the error's
+   * `clientId` before sending it again.
+   */
   place = (order: NewOrder) =>
-    this.#place<Placed>('order', { ...order, clientId: order.clientId ?? crypto.randomUUID() });
+    this.#place<Placed>('order', { ...order, clientId: order.clientId ?? crypto.randomUUID() }, !!order.clientId);
   buy = (symbol: string, usd: number, more: Omit<NewOrder, keyof Trade> = {}) =>
     this.place({ ...more, symbol, side: 'buy', amount: { value: usd, unit: 'usd' } });
   sell = (symbol: string, amount: Amount, more: Omit<NewOrder, keyof Trade> = {}) =>
@@ -437,22 +491,29 @@ export class Callside {
 
   order = (id: string) => this.#one('GET', 'order', id);
   orders = async (filter: ListFilter<OrderStatus> = {}) =>
-    (await this.#get<{ orders: Order[] }>(PATHS.order, filter, { kind: 'order', clientId: filter.clientId })).orders;
+    (
+      await this.#get<{ orders: Order[] }>(
+        PATHS.order,
+        filter,
+        answers('GET', { kind: 'order', clientId: filter.clientId }),
+      )
+    ).orders;
   cancel = (id: string) => this.#one('DELETE', 'order', id);
 
   /**
    * Sets a stop or limit order. Needs an API key, because it fires inside that connection's limits. With a `clientId`,
-   * sending it again returns the first, even after it fired or was cancelled. Without one it is sent only once, and an
-   * identical one returns the first while it waits.
+   * the client may resend it after a dropped connection, and sending it again returns the first, even after it fired or
+   * was cancelled. Without one it is sent once, and an identical one returns the first only while it waits.
    */
-  placeConditional = (order: NewConditional) => this.#place<PlacedConditional>('conditional', order);
+  placeConditional = (order: NewConditional) => this.#place<PlacedConditional>('conditional', order, !!order.clientId);
   conditional = (id: string) => this.#one('GET', 'conditional', id);
   conditionals = async (filter: ListFilter<ConditionalStatus> & { openOnly?: boolean | undefined } = {}) =>
     (
-      await this.#get<{ conditionals: Conditional[] }>(PATHS.conditional, filter, {
-        kind: 'conditional',
-        clientId: filter.clientId,
-      })
+      await this.#get<{ conditionals: Conditional[] }>(
+        PATHS.conditional,
+        filter,
+        answers('GET', { kind: 'conditional', clientId: filter.clientId }),
+      )
     ).conditionals;
   cancelConditional = (id: string) => this.#one('DELETE', 'conditional', id);
 
@@ -465,7 +526,12 @@ export class Callside {
 
   async #one<K extends Expected['kind']>(method: 'GET' | 'DELETE' | 'POST', kind: K, id: string, approval?: object) {
     const path = `${PATHS[kind]}/${encodeURIComponent(id)}${approval ? '/approve' : ''}`;
-    const reply = await this.#send<Pick<Placed & PlacedConditional, K>>(method, path, approval, { kind, id });
+    const reply = await this.#send<Pick<Placed & PlacedConditional, K>>(
+      method,
+      path,
+      approval,
+      answers(method, { kind, id }),
+    );
     return reply[kind];
   }
 
@@ -509,53 +575,58 @@ export class Callside {
       }, ms);
     });
     try {
-      const request = this.#ask<{ order: Order }>('GET', path, '', { kind: 'order', id }, controller.signal);
+      const request = this.#ask<{ order: Order }>(
+        'GET',
+        path,
+        '',
+        answers('GET', { kind: 'order', id }),
+        controller.signal,
+      );
       return await Promise.race([request, deadline]);
     } finally {
       clearTimeout(timer);
     }
   }
 
-  #get<T>(path: string, query: object = {}, expected?: Expected): Promise<T> {
+  #get<T>(path: string, query: object, check: Check): Promise<T> {
     const given = Object.entries(query).filter(([, v]) => v !== undefined);
     const search = new URLSearchParams(given.map(([k, v]) => [k, String(v)]));
-    return this.#send('GET', given.length ? `${path}?${search}` : path, undefined, expected);
+    return this.#send('GET', given.length ? `${path}?${search}` : path, undefined, check);
   }
 
-  async #place<T>(kind: Expected['kind'], order: OrderOptions): Promise<T> {
+  async #place<T>(kind: Expected['kind'], order: OrderOptions, resend: boolean): Promise<T> {
     const { clientId } = order;
     try {
-      // Repeating a stop without an id could recreate one the owner just cancelled.
-      return await this.#send<T>('POST', PATHS[kind], order, { kind, clientId }, clientId ? TRIES : 1);
+      return await this.#send<T>('POST', PATHS[kind], order, answers('POST', { kind, clientId }), resend);
     } catch (err) {
       if (err instanceof CallsideError) err.clientId = clientId;
       throw err;
     }
   }
 
-  async #send<T>(
-    method: string,
-    path: string,
-    body?: object,
-    expected?: Expected,
-    tries = method === 'GET' ? TRIES : 1,
-  ): Promise<T> {
+  /**
+   * Reads are tried again after a lost answer. A write is sent once, unless `resend` says the server places it once
+   * per id. Then it is sent again only when no answer came or the server failed, never after a refusal or a reply.
+   */
+  async #send<T>(method: string, path: string, body: object | undefined, check: Check, resend = false): Promise<T> {
     const text = body ? JSON.stringify(body) : '';
+    const reading = method === 'GET';
+    const tries = reading || resend ? TRIES : 1;
     let lost: CallsideError | undefined;
     for (let n = 1; ; n++) {
       try {
-        return await this.#ask<T>(method, path, text, expected);
+        return await this.#ask<T>(method, path, text, check);
       } catch (err) {
         // A later refusal, even by the wallet, can't rule out an earlier write.
         if (!(err instanceof CallsideError) || !err.uncertain) throw lost ?? err;
-        if (n >= tries) throw err;
-        if (method !== 'GET') lost = err;
+        if (n >= tries || !(reading || err.status === 0 || err.status >= 500)) throw err;
+        if (!reading) lost = err;
         await sleep(300 * 2 ** n);
       }
     }
   }
 
-  async #ask<T>(method: string, path: string, body: string, expected?: Expected, signal?: AbortSignal): Promise<T> {
+  async #ask<T>(method: string, path: string, body: string, check: Check, signal?: AbortSignal): Promise<T> {
     for (let corrected = false; ; corrected = true) {
       const auth = await this.#signature(method, path, body);
       signal?.throwIfAborted();
@@ -569,14 +640,15 @@ export class Callside {
       });
       signal?.throwIfAborted();
       const data = read(text);
-      if (response.ok && data && !('error' in data) && (!expected || matches(data, method, expected))) return data as T;
+      if (response.ok && data && !('error' in data) && check(data)) return data as T;
       const { code, message } = data?.error ?? {};
       if (response.ok || typeof code !== 'string' || !code.trim() || typeof message !== 'string' || !message.trim()) {
-        throw new CallsideError(
-          'no_answer',
-          `No answer from Callside at ${this.#url}, only a status ${response.status}.`,
-          response.status,
-        );
+        const { status } = response;
+        // A gateway that timed out or failed stands in for Callside. Anything else unreadable didn't come from its API.
+        if (status === 408 || status >= 500) {
+          throw new CallsideError('no_answer', `No answer from Callside at ${this.#url} (HTTP ${status}).`, status);
+        }
+        throw new CallsideError('unexpected_reply', `Unexpected reply from ${this.#url} (HTTP ${status}).`, status);
       }
       if (
         !corrected &&

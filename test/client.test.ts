@@ -36,27 +36,58 @@ const placed = (clientId: unknown) =>
   Response.json({ order: { id: '1', clientId, status: 'queued' }, repeated: false, toSign: null });
 
 describe('placing', () => {
-  test('every try of one order carries the same id', async () => {
+  test('with a client id, a lost answer is resent under that id and the first order comes back', async () => {
     let tries = 0;
     const { client, seen } = callside((_, body) =>
-      ++tries < 3 ? new Response('<html>', { status: 502 }) : placed(body?.clientId),
+      ++tries === 1
+        ? new Response('<html>', { status: 502 })
+        : Response.json({
+            order: { id: '1', clientId: body?.clientId, status: 'queued' },
+            repeated: true,
+            toSign: null,
+          }),
     );
-    expect((await client.buy('NVDA', 100)).order.id).toBe('1');
-    expect(new Set(seen.map((r) => r.body?.clientId)).size).toBe(1);
+    const { order, repeated } = await client.buy('NVDA', 100, { clientId: 'nvda-1' });
+    expect([order.id, repeated]).toEqual(['1', true]);
+    expect(seen.map((r) => r.body?.clientId)).toEqual(['nvda-1', 'nvda-1']);
     expect(seen[0]?.body).toMatchObject({ symbol: 'NVDA', side: 'buy', amount: { value: 100, unit: 'usd' } });
   });
 
-  test('a malformed reply or a different trade cannot confirm a placement', async () => {
-    let tries = 0;
-    const { client, seen } = callside(() => {
-      if (++tries === 1) return Response.json({});
-      if (tries === 2) return placed('another');
-      return Response.json({ order: { id: '1', status: 'queued' }, repeated: true, toSign: null });
-    });
+  test('without a client id, an order is sent once and the error has the id it went under', async () => {
+    const { client, seen } = callside(() => new Response(null, { status: 503 }));
     const err = await failure(client.buy('NVDA', 100));
-    expect(err).toMatchObject({ code: 'no_answer', status: 200, uncertain: true });
-    expect(err.clientId).toBeString();
-    expect(seen.map((r) => r.body?.clientId)).toEqual([err.clientId, err.clientId, err.clientId]);
+    expect(err).toMatchObject({ code: 'no_answer', status: 503, uncertain: true });
+    expect(seen).toHaveLength(1);
+    expect(err.clientId).toBe(seen[0]?.body?.clientId as string);
+  });
+
+  test('with a client id, a refusal or any reply is never resent', async () => {
+    for (const reply of [
+      () => refusal('over_trade_limit', 400),
+      () => refusal('slow_down', 429),
+      () => Response.json({ error: 'request timed out' }, { status: 408 }),
+      () => new Response('<html>', { status: 403 }),
+      () => Response.json({ order: { id: '1', clientId: 'other', status: 'queued' }, repeated: false, toSign: null }),
+    ]) {
+      const { client, seen } = callside(reply);
+      await failure(client.buy('NVDA', 100, { clientId: 'nvda-1' }));
+      expect(seen).toHaveLength(1);
+      server?.stop(true);
+    }
+  });
+
+  test('a malformed reply or a different trade cannot confirm a placement', async () => {
+    const replies = [
+      Response.json({}),
+      placed('another'),
+      Response.json({ order: { id: '1', status: 'queued' }, repeated: true, toSign: null }),
+    ];
+    const { client, seen } = callside(() => replies.shift() ?? new Response(null, { status: 500 }));
+    for (let n = 1; n <= 3; n++) {
+      const err = await failure(client.buy('NVDA', 100, { clientId: 'nvda-1' }));
+      expect(err).toMatchObject({ code: 'unexpected_reply', status: 200, uncertain: true, clientId: 'nvda-1' });
+      expect(seen).toHaveLength(n);
+    }
   });
 
   test('a stop without an id is sent once even when the reply is lost', async () => {
@@ -75,13 +106,13 @@ describe('placing', () => {
     expect(seen[0]?.body).not.toHaveProperty('clientId');
   });
 
-  test('a stop with an id keeps it on every attempt and reports the repeat', async () => {
+  test('a stop with an id is resent after a lost answer and reports the repeat', async () => {
     let tries = 0;
-    const { client, seen } = callside((_, body) => {
-      if (++tries === 1) return new Response(null, { status: 504 });
-      const clientId = tries === 2 ? 'another' : body?.clientId;
-      return Response.json({ conditional: { id: '2', status: 'open', clientId }, repeated: true });
-    });
+    const { client, seen } = callside((_, body) =>
+      ++tries < 3
+        ? new Response(null, { status: tries === 1 ? 504 : 503 })
+        : Response.json({ conditional: { id: '2', status: 'open', clientId: body?.clientId }, repeated: true }),
+    );
     const { conditional, repeated } = await client.placeConditional({
       clientId: 'nvda-protection',
       symbol: 'NVDA',
@@ -93,24 +124,25 @@ describe('placing', () => {
     expect(seen.map((r) => r.body?.clientId)).toEqual(['nvda-protection', 'nvda-protection', 'nvda-protection']);
   });
 
-  test('when no answer comes, the error says so and has the id to ask again with', async () => {
+  test('three lost answers under one id end in an error with that id', async () => {
     const { client, seen } = callside(() => new Response(null, { status: 503 }));
-    const err = await failure(client.buy('NVDA', 100));
-    expect(err).toBeInstanceOf(CallsideError);
-    expect(err).toMatchObject({ code: 'no_answer', status: 503, uncertain: true });
-    expect(err.clientId).toBe(seen[0]?.body?.clientId as string);
+    const err = await failure(client.buy('NVDA', 100, { clientId: 'nvda-1' }));
+    expect(err).toMatchObject({ code: 'no_answer', status: 503, uncertain: true, clientId: 'nvda-1' });
     expect(seen).toHaveLength(3);
   });
 
   test('a refusal after a lost answer still counts as unknown', async () => {
     let tries = 0;
-    const { client } = callside(() =>
+    const { client, seen } = callside(() =>
       ++tries === 1 ? new Response(null, { status: 504 }) : refusal('slow_down', 429),
     );
-    expect(await failure(client.buy('NVDA', 100))).toMatchObject({ code: 'no_answer', uncertain: true });
+    const err = await failure(client.buy('NVDA', 100, { clientId: 'nvda-1' }));
+    expect(err).toBeInstanceOf(CallsideError);
+    expect(err).toMatchObject({ code: 'no_answer', status: 504, uncertain: true, clientId: 'nvda-1' });
+    expect(seen).toHaveLength(2);
   });
 
-  test('refusing to sign a retry preserves the id and uncertainty of the first attempt', async () => {
+  test('refusing to sign a resend keeps the id and uncertainty of the first attempt', async () => {
     const { url, seen } = callside(() => new Response(null, { status: 504 }));
     let signed = false;
     const owner = new Callside({
@@ -124,8 +156,41 @@ describe('placing', () => {
         },
       },
     });
-    const err = await failure(owner.buy('NVDA', 100));
+    const err = await failure(owner.buy('NVDA', 100, { clientId: 'nvda-1' }));
     expect(seen).toHaveLength(1);
+    expect(err).toMatchObject({ code: 'no_answer', status: 504, uncertain: true, clientId: 'nvda-1' });
+  });
+
+  test('cancels, approvals and quotes are sent once, while reads wait out a lost answer', async () => {
+    const lost = () => new Response(null, { status: 503 });
+    let reads = 0;
+    const { client, seen } = callside((request) =>
+      request.method === 'GET' && ++reads === 3 ? Response.json({ holdings: [] }) : lost(),
+    );
+    await failure(client.cancel('1'));
+    await failure(client.cancelConditional('1'));
+    await failure(client.approve('1', { hash: '0x01', typedData: {} as never }, '0x02'));
+    await failure(client.quote({ symbol: 'NVDA', side: 'buy', amount: { value: 100, unit: 'usd' } }));
+    expect(seen.map((r) => r.method)).toEqual(['DELETE', 'DELETE', 'POST', 'POST']);
+    expect(await client.portfolio()).toEqual({ holdings: [] } as never);
+    expect(seen).toHaveLength(7);
+  });
+
+  test('a wallet signs a placement once, and the error keeps its id', async () => {
+    const { url, seen } = callside(() => new Response(null, { status: 504 }));
+    let signed = 0;
+    const owner = new Callside({
+      url,
+      wallet: {
+        account: '0x1',
+        signMessage: async () => {
+          signed++;
+          return '0x01';
+        },
+      },
+    });
+    const err = await failure(owner.buy('NVDA', 100));
+    expect([seen.length, signed]).toEqual([1, 1]);
     expect(err).toMatchObject({ code: 'no_answer', status: 504, uncertain: true, clientId: seen[0]?.body?.clientId });
   });
 
@@ -141,9 +206,11 @@ describe('placing', () => {
     }
   });
 
-  test('a page in place of an answer says nothing about the order', async () => {
-    const { client } = callside(() => new Response('<html>', { status: 403 }));
-    expect(await failure(client.buy('NVDA', 100))).toMatchObject({ code: 'no_answer', status: 403, uncertain: true });
+  test('a page in place of a refusal is an unexpected reply, and the order was not taken', async () => {
+    const { client, url } = callside(() => new Response('<html>', { status: 403 }));
+    const err = await failure(client.buy('NVDA', 100, { clientId: 'nvda-1' }));
+    expect(err).toMatchObject({ code: 'unexpected_reply', status: 403, uncertain: false });
+    expect(err.message).toBe(`Unexpected reply from ${url} (HTTP 403).`);
   });
 
   test('extras cannot turn a buy into something else', async () => {
@@ -159,7 +226,8 @@ describe('what goes over the wire', () => {
       'http://example.test',
       'http://localhost.example.test',
       'https://name:secret@example.test',
-      'https://example.test/v1',
+      'https://name:secret@example.test/v1',
+      'https://example.test/v1?key=secret',
       'https://example.test/?key=secret',
       'https://example.test/#secret',
       'file:///tmp',
@@ -169,6 +237,28 @@ describe('what goes over the wire', () => {
         /^Set the Callside origin\. Use HTTPS or a loopback HTTP address\.$/,
       );
     }
+    expect(() => new Callside({ url: undefined as never })).toThrow(TypeError);
+  });
+
+  test('an address with a path is refused with the origin to use instead', () => {
+    for (const [url, origin] of [
+      ['https://example.test/v1', 'https://example.test'],
+      ['https://example.test:8443/api/', 'https://example.test:8443'],
+      ['http://localhost:8180/v1', 'http://localhost:8180'],
+    ]) {
+      expect(() => new Callside({ url: url as string })).toThrow(
+        `Use just the Callside origin, without a path: ${origin}`,
+      );
+    }
+    expect(() => new Callside({ url: 'http://example.test/v1' })).toThrow(/^Set the Callside origin\./);
+  });
+
+  test('a page from a wrong address is an unexpected reply, and reads do not ask again', async () => {
+    const { client, url, seen } = callside(() => new Response('<html>Not found</html>', { status: 404 }));
+    const err = await failure(client.portfolio());
+    expect(err).toMatchObject({ code: 'unexpected_reply', status: 404, uncertain: false });
+    expect(err.message).toBe(`Unexpected reply from ${url} (HTTP 404).`);
+    expect(seen).toHaveLength(1);
   });
 
   test('connects at the origin over HTTPS or local HTTP', async () => {
@@ -177,7 +267,7 @@ describe('what goes over the wire', () => {
         url: `${origin}/`,
         fetch: async (url) => {
           expect(url).toBe(`${origin}/v1/portfolio`);
-          return Response.json({});
+          return Response.json({ holdings: [] });
         },
       });
       await client.portfolio();
@@ -194,6 +284,23 @@ describe('what goes over the wire', () => {
       '/v1/tokens?query=A+%26+B&all=true',
       '/v1/tokens?all=true',
     ]);
+  });
+
+  test('an answer without what was asked for is an unexpected reply', async () => {
+    const replies: Record<string, unknown> = {
+      '/v1/portfolio': { status: 'ok' },
+      '/v1/quotes': { quote: { fillPrice: 1 } },
+      '/v1/calls': { calls: null },
+    };
+    const client = new Callside({
+      url: 'https://example.test',
+      key: 'cs_key_test',
+      fetch: async (url) => Response.json(replies[new URL(url).pathname]),
+    });
+    const quote = { symbol: 'NVDA', side: 'buy', amount: { value: 1, unit: 'usd' } } as const;
+    for (const call of [() => client.portfolio(), () => client.quote(quote), () => client.calls()]) {
+      expect(await failure(call())).toMatchObject({ code: 'unexpected_reply', status: 200, uncertain: true });
+    }
   });
 
   test('a redirect is not followed', async () => {
@@ -217,12 +324,12 @@ describe('what goes over the wire', () => {
         conditional: { id: '1', status: 'open' },
       }),
     );
-    expect(await failure(client.cancel('1'))).toMatchObject({ code: 'no_answer', uncertain: true });
-    expect(await failure(client.cancelConditional('1'))).toMatchObject({ code: 'no_answer', uncertain: true });
+    expect(await failure(client.cancel('1'))).toMatchObject({ code: 'unexpected_reply', uncertain: true });
+    expect(await failure(client.cancelConditional('1'))).toMatchObject({ code: 'unexpected_reply', uncertain: true });
     expect(seen).toHaveLength(2);
   });
 
-  test('a malformed error or timeout cannot confirm a refusal', async () => {
+  test('a malformed error is an unexpected reply, uncertain only where the request may have gone through', async () => {
     const replies = [
       Response.json({ error: 'request timed out' }, { status: 408 }),
       Response.json({ error: { code: 'refused' } }, { status: 400 }),
@@ -234,11 +341,16 @@ describe('what goes over the wire', () => {
       url: 'https://example.test',
       fetch: async () => replies.shift() ?? Promise.reject(),
     });
-    for (const status of [408, 400, 400, 200]) {
-      expect(await failure(client.cancel('1'))).toMatchObject({ code: 'no_answer', status, uncertain: true });
+    for (const [code, status, uncertain] of [
+      ['no_answer', 408, true],
+      ['unexpected_reply', 400, false],
+      ['unexpected_reply', 400, false],
+      ['unexpected_reply', 200, true],
+      ['timeout', 408, true],
+      ['no_answer', 0, true],
+    ] as const) {
+      expect(await failure(client.cancel('1'))).toMatchObject({ code, status, uncertain });
     }
-    expect(await failure(client.cancel('1'))).toMatchObject({ status: 408, uncertain: true });
-    expect(await failure(client.cancel('1'))).toMatchObject({ code: 'no_answer', status: 0, uncertain: true });
   });
 
   test('only a wallet retries a clock correction, once', async () => {
@@ -269,7 +381,8 @@ describe('what goes over the wire', () => {
   test('something that is no key is refused without repeating it', () => {
     const key = 'cs_key_secret\nx';
     const make = () => new Callside({ url: 'http://127.0.0.1', key });
-    expect(make).toThrow('This is not an API key. Copy it again.');
+    expect(make).toThrow('This is not an API key. A key has only letters, digits, - and _. Copy it again.');
+    expect(make).not.toThrow(/secret/);
   });
 
   test('a wallet that refuses is asked once', async () => {

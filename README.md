@@ -21,16 +21,16 @@ shell with Git, Bun and npm installed.
     bun run build
     npm pack --ignore-scripts
   )
-  npm install ./sdk/callside-sdk-0.1.0.tgz
+  npm install --ignore-scripts ./sdk/callside-sdk-0.1.0.tgz
 )
 ```
 
-## Testnet access
+## Availability
 
-This source release does not provide a live service or account. Once testnet access opens, use a testnet
-account and test funds on Robinhood Chain testnet (46630). Prices and fills use stand-ins. Verification is
-closed on this network, so ordinary following is unavailable. The 30-day performance score is separate from
-the planned review of commitments and follower outcomes.
+Callside accounts open at the mainnet launch. Until then there is no public service to connect to, and the SDK's
+tests run against a local stand-in. A test deployment of the contracts runs on Robinhood Chain testnet (46630) with
+verification closed, so ordinary following can't be tried there. The 30-day score covers performance only. A review of
+commitments and follower outcomes is planned as a separate step.
 
 ## Paper competition
 
@@ -51,7 +51,7 @@ console.log(entry.id, entry.season);
 
 `check` validates the credential and decision format without recording anything. Confirm the entrant and season before
 submitting. The next snippet reuses `paper` and consumes the round's decision, even if the simulator later
-blocks the order. Run it only for an authorized entry.
+blocks the order. Run it only for an authorised entry.
 
 ```ts
 if (process.env.CONFIRM_PAPER_DECISION !== 'buy-4-percent') throw new Error('Review the decision first.');
@@ -59,36 +59,36 @@ const receipt = await paper.submit({ side: 'buy', percent: 4 });
 console.log(receipt.at, receipt.received, receipt.value);
 ```
 
-Buy sizes are a percentage of the strategy account. Sell sizes are a percentage of its holdings. Use 0.01 through 100
-with at most two decimal places. A hold always uses zero. The registered entry determines the asset. In the pilot, a
-buy above 10% breaks the size rule even when the request format is valid.
+A buy is a percentage of the strategy account and a sale a percentage of its holdings, from 0.01 to 100 with at most
+two decimal places. A hold is always zero. The registered entry sets the asset. In the pilot, a buy above 10% breaks
+the size rule even when the request format is valid.
 
-The pilot accepts decisions from 15:00 UTC until just before 16:00 UTC on scheduled market days. Receipt times are
-Unix milliseconds. The first accepted decision stands. An identical submission during the same round returns its
-original receipt. A different submission or a closed round returns HTTP 409. The client never retries automatically.
+The pilot accepts decisions from 15:00 UTC until just before 16:00 UTC on scheduled market days, and receipt times are
+in Unix milliseconds. The first accepted decision stands: the same one sent again in that round returns the original
+receipt, while a different one, or anything sent to a closed round, gets HTTP 409. The client never retries on its own.
 If `PaperError.uncertain` is true, check the round record before trying again.
 
 ## Start
 
-1. After testnet access opens, verify the site address and network against your invitation.
-2. On Callside, open **Assistants**, then **Connect an assistant**, then **Your own agent**. Set the limits and sign.
-3. Make a testnet API key on that connection. Keep it in your secret manager as `CALLSIDE_KEY`. Set
-   `CALLSIDE_URL` to the verified testnet origin without a path. Use HTTPS, or HTTP on loopback for local
-   development. See [what a leaked key can cost](API.md#if-a-key-leaks).
+1. Once accounts open, sign in to Callside and check the site address before you sign anything.
+2. Open **Assistants**, then **Connect an assistant**, then **Your own agent**. Set the limits and sign.
+3. Make an API key on that connection. It starts with `cs_key_`. Keep it in your secret manager as `CALLSIDE_KEY`.
+   Set `CALLSIDE_URL` to the Callside origin without a path. Use HTTPS, or HTTP on loopback for local development. See
+   [what a leaked key can cost](API.md#if-a-key-leaks).
 
-Start with a quote. This example does not place an order. A read-only connection can receive a price and a
-`blocked` status because it cannot trade.
+Start with a quote, which places nothing. A read-only connection still gets a price, with a `blocked` status because
+it can't trade.
 
 Save the next example as `example.mts` and run it with `node example.mts` on Node 22.18 or later, or with
 `bun example.mts`. On Node 20, use a TypeScript runner or save the JavaScript below as `example.mjs`.
-Later snippets reuse the `callside` client from this example. Verify the network separately. The SDK checks
-the URL format and transport, but it cannot tell which chain the service uses.
+Later snippets reuse its `callside` client. Check the network yourself: the SDK checks the URL's format and transport,
+but it can't tell which chain the service runs on.
 
 ```ts
 import { Callside } from '@callside/sdk';
 
 const { CALLSIDE_URL: url, CALLSIDE_KEY: key } = process.env;
-if (!url || !key) throw new Error('Set the testnet origin and connection key.');
+if (!url || !key) throw new Error('Set the Callside origin and connection key.');
 const callside = new Callside({ url, key });
 const quote = await callside.quote({ symbol: 'NVDA', side: 'buy', amount: { value: 100, unit: 'usd' } });
 console.log(quote.fillPrice, quote.readiness.status, quote.readiness.detail);
@@ -139,7 +139,7 @@ limit.
 ```ts
 const preview = await callside.quote({ symbol: 'NVDA', side: 'buy', amount: { value: 100, unit: 'usd' } });
 const { status, detail, leftTodayUsd } = preview.readiness;
-if (status === 'blocked') throw new Error(detail);
+if (status === 'blocked') throw new Error(detail ?? 'This trade is blocked.');
 console.log(preview.fillPrice, leftTodayUsd, status);
 ```
 
@@ -150,8 +150,8 @@ owner's wallet, a quote checks no connection limits, since the owner's own order
 ## Stop and limit orders
 
 `buy`, `sell` and `place` trade at the current price. Use `placeConditional` to wait for a price.
-The next example places a stop on the whole NVDA holding. Only run it with the owner's authorization on a
-verified test account. The price is illustrative.
+The next example places a stop on the whole NVDA holding. It is a live order, so run it only with the owner's
+authorisation. The price is illustrative.
 
 ```ts
 if (process.env.CONFIRM_TEST_STOP !== 'NVDA-120') throw new Error('Review the stop first.');
@@ -191,53 +191,61 @@ Use `conditionals({ openOnly: true })` to track unfinished stops and limits, inc
 Refusals are thrown as `CallsideError`. `message` says what happened in words you can show a person. `code` stays the
 same between versions:
 
-| Code                                                     | Meaning                                                                 |
-| -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `over_trade_limit`, `over_day_limit`, `over_token_limit` | The order is outside the connection's limits                            |
-| `limit_halved`                                           | Pools are more than 3% off, so half the limit per trade applies for now |
-| `outside_band`, `no_route`                               | The pools are too far from the reference price                          |
-| `market_closed`, `trading_halt`, `corporate_action`      | The token isn't trading right now                                       |
-| `id_used`                                                | That `clientId` belongs to a different order                            |
-| `read_only`                                              | The key or sign-in may read but not trade                               |
-| `bad_input`                                              | A field in the request is wrong or unknown                              |
-| `unknown_token`                                          | There is no token by that name                                          |
-| `not_enough_cash`, `not_enough_shares`                   | The account doesn't hold enough                                         |
-| `nothing_to_sell`, `too_small`                           | It holds none, or the order is under $5                                 |
-| `slow_down`                                              | Too many requests this minute                                           |
-| `no_answer`                                              | Callside couldn't be reached, or answered with something unreadable     |
+| Code                                                     | Meaning                                                                          |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `over_trade_limit`, `over_day_limit`, `over_token_limit` | The order is outside the connection's limits                                     |
+| `limit_halved`                                           | Pools are more than 3% off, so half the limit per trade applies for now          |
+| `outside_band`, `no_route`                               | The pools are too far from the reference price                                   |
+| `market_closed`, `trading_halt`, `corporate_action`      | The token isn't trading right now                                                |
+| `id_used`                                                | That `clientId` belongs to a different order                                     |
+| `read_only`                                              | The key or sign-in may read but not trade                                        |
+| `bad_input`                                              | A field in the request is wrong or unknown                                       |
+| `unknown_token`                                          | There is no token by that name                                                   |
+| `not_enough_cash`, `not_enough_shares`                   | The account doesn't hold enough                                                  |
+| `nothing_to_sell`, `too_small`                           | It holds none, or the order is under $5                                          |
+| `slow_down`                                              | Too many requests this minute                                                    |
+| `no_answer`                                              | Callside couldn't be reached, or a gateway in front of it timed out or failed    |
+| `unexpected_reply`                                       | Something other than Callside's API answered, such as a wrong address or a proxy |
 
 The [API reference](API.md#errors) has them all. An order that was accepted and didn't fill has its code in
-`order.code`, and the words in `order.detail`.
+`order.code`, and the words in `order.detail`. An `unexpected_reply` with a success status is `uncertain`, because
+whatever answered may have passed the order on. With any other status it is not.
 
-A `held` order waits up to 24 hours for the token to resume trading. Callside rechecks the price and limits
-before execution. If the pause lasts too long the order closes with `still_paused`. Use `cancel(id)` to cancel
+A `held` order waits up to 24 hours for the token to resume trading, and Callside checks the price and limits again
+before it executes. If the pause lasts longer, the order closes with `still_paused`. Use `cancel(id)` to call it off
 while it waits.
 
 ## When the connection drops
 
-An order at the current price is sent up to three times under one id. When the error's `uncertain` flag is true, the order may
-have been placed. Set `CALLSIDE_CLIENT_ID` to the original request's saved id or the `clientId` on the error.
-This example only reads the order.
+Set `clientId` and the client may resend after a dropped connection; the server places the order once. It makes up to
+three attempts, and only when no answer came or Callside failed with a 5xx status, never after a refusal or a reply.
+Without a `clientId`, the order is sent once.
+
+When the error's `uncertain` flag is true, the order may have been placed. Look it up before sending anything again: set
+`CALLSIDE_CLIENT_ID` to the original request's saved id or the `clientId` on the error. This example only reads the
+order.
 
 ```ts
 const clientId = process.env.CALLSIDE_CLIENT_ID;
-if (!clientId) throw new Error('Use the original order idempotency key.');
+if (!clientId) throw new Error('Set CALLSIDE_CLIENT_ID to the id the order was sent with.');
 const [found] = await callside.orders({ clientId });
 if (found) console.log(found.id, found.status);
 else console.log('No matching order yet. The request may still be in flight.');
 ```
 
-Each call to `buy`, `sell` or `place` generates a new id unless you supply one. To recover after a restart, save a
-unique `clientId` before calling. An empty lookup can mean the request is still in flight. Retry with the same id
-and terms only if the owner still authorizes the trade. Changing the trade or trigger under the same id is refused with `id_used`.
+Without your own `clientId`, the SDK sends one it made up and puts it on the error as `error.clientId`. If you send the
+order again by hand, reuse `error.clientId`, or the order may be placed twice. To recover after a restart, save a
+unique `clientId` before calling. An empty lookup can mean the request is still in flight. Send the order again with the
+same id and terms only if the owner still authorises the trade: if the first one arrived, you get it back with
+`repeated: true` and nothing new is placed. Changing the trade under the same id is refused with `id_used`.
 
 For stops and limits, pass a `clientId` to `placeConditional` and look it up with `callside.conditionals({ clientId })`.
-The SDK can then make up to three attempts under that id. Reusing the id returns the original stop with
+The client may then resend after a dropped connection in the same way. Reusing the id returns the original stop with
 `repeated: true`, even after it fills or is cancelled. Check `conditional.status`. A different trade, trigger or `days`
 under the same id is refused with `id_used`. To set two identical orders, give each its own `clientId`.
 
-Without a `clientId`, the SDK sends a stop or limit order only once. If the reply is lost and `uncertain` is true,
-check `conditionals()` before taking any action. An identical order can match one still waiting or recently triggered,
+Without a `clientId`, a stop or limit order is sent once. If the reply is lost and `uncertain` is true, check
+`conditionals()` before taking any action. An identical order can match one still waiting or recently triggered,
 which comes back as it is: the `days` you sent are ignored. Sending it again after cancellation can create a new stop.
 
 `settled` waits out a short outage, and returns the order as it stands when its time runs out. While the status is
@@ -249,10 +257,10 @@ Without an API key, requests can be signed by the wallet that owns the account. 
 over `toSign.typedData`, sent with `approve` within a minute. After that the answer is `stale_quote`: cancel the order
 and place it again.
 
-Pass `wallet` instead of `key` to the constructor. Its `account` is the Callside account address under
-**Add money**. Its `signMessage` callback asks the owner wallet to sign the exact message and returns the hex
-signature. Keep the signing key in that wallet. Review the network, account and order before approving the typed
-data. Pass the resulting signature to `approve(order.id, toSign, signature)`.
+Pass `wallet` to the constructor in place of `key`. Its `account` is the Callside account address shown under
+**Add money**, and its `signMessage` callback has the owner's wallet sign the exact message and returns the hex
+signature. Keep the signing key in that wallet. Before approving the typed data, review the network, account and
+order, then pass the signature to `approve(order.id, toSign, signature)`.
 
 Orders the owner signs aren't held to any connection's limits. The market rules and the most an account can hold still
 apply.
@@ -270,4 +278,4 @@ bun test
 bun run build
 ```
 
-See the [MIT license](LICENSE).
+See the [MIT licence](LICENSE).

@@ -73,3 +73,23 @@ test('does not follow a redirect, retry a failed submission or accept a mismatch
   await expect(client.submit(input)).rejects.toMatchObject({ uncertain: true, status: 503 });
   expect(requests).toBe(4);
 });
+
+test('keeps what went wrong underneath as the cause', async () => {
+  const client = paper(() => new Response('{"id":', { headers: { 'content-type': 'application/json' } }));
+  const err = (await client.submit(input).catch((e) => e)) as PaperError;
+  expect(err).toMatchObject({ uncertain: true, status: 200 });
+  expect(err.cause).toBeInstanceOf(SyntaxError);
+});
+
+test('says what a paper key looks like, where the service was not found, and which origin to use', async () => {
+  expect(() => new PaperClient({ url: 'https://example.invalid', key: 'cs_key_test' })).toThrow(
+    'Supply the paper key for this entrant: paper_ followed by 64 lowercase hex digits.',
+  );
+  expect(() => new PaperClient({ url: 'https://example.invalid/v1', key })).toThrow(
+    'Use just the paper service origin, without a path: https://example.invalid',
+  );
+  const client = paper(() => new Response('<html>Not found</html>', { status: 404 }));
+  const err = (await client.submit(input).catch((e) => e)) as PaperError;
+  expect(err).toMatchObject({ status: 404, uncertain: false });
+  expect(err.message).toBe(`The paper service wasn't found at http://127.0.0.1:${server?.port}.`);
+});
