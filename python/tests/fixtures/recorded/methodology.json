@@ -1,0 +1,19 @@
+{
+  "feeBps": 10,
+  "followFeeBps": 1000,
+  "builderShareBps": 7000,
+  "minOrderUsd": 5,
+  "bandsBps": { "regular": 75, "extended": 150, "overnight": 150, "closed": 300 },
+  "score": { "windowDays": 30, "minCalls": 20, "minDays": 14, "minBoughtUsd": 1000, "drawdownFloor": 0.02 },
+  "listingOpen": false,
+  "listingBond": null,
+  "contracts": {
+    "module": "0xA263772b609E523DFdFf77399B787cD2B2E38d1c",
+    "registry": "0x162aD6cb8c9e62Af9f7253616Db745F308Fe7b05",
+    "guard": "0x3ccb8B616a5c7411A28BEac67c3239411FBaff70",
+    "callLog": "0xeD0467E0D721b4d66a2797A2e953E6cc9F324a20",
+    "feeRouter": "0x33caF6170a3815dB177da25952c82fAa78b9FC08",
+    "agents": "0xc94F22C8c4F794bC7eaA924160455d5ec89E5Af5",
+    "trials": "0x3a909C2d0f7710F6660edD64029F437DFD2E346D"
+  }
+}

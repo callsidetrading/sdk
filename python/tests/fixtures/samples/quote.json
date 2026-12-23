@@ -1,0 +1,22 @@
+{
+  "quote": {
+    "symbol": "NVDA",
+    "token": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+    "side": "buy",
+    "session": "regular",
+    "at": "2026-12-23T18:02:31.000Z",
+    "notionalUsd": 25,
+    "cash": "USDG",
+    "cashAmount": 25,
+    "shares": 0.1805,
+    "fillPrice": 138.48,
+    "refPrice": 138.06,
+    "feeUsd": 0.03,
+    "feeBps": 10,
+    "gapBps": 1.4,
+    "bandBps": 75,
+    "venues": [1],
+    "splits": 1,
+    "readiness": { "status": "ready", "code": null, "detail": null, "leftTodayUsd": 475 }
+  }
+}

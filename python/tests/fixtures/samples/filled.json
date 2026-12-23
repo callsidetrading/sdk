@@ -1,0 +1,27 @@
+{
+  "order": {
+    "id": "0b6f6d1e-6f1c-4c55-9a51-6f0d3f9c2a10",
+    "clientId": "nvda-2026-12-23-1",
+    "symbol": "NVDA",
+    "name": "NVIDIA",
+    "side": "buy",
+    "status": "filled",
+    "detail": null,
+    "code": null,
+    "requested": { "value": 25, "unit": "usd" },
+    "part": null,
+    "reason": "Earnings next week",
+    "source": "api",
+    "connection": { "id": 7, "label": "Research agent", "surface": "api" },
+    "asksOwner": false,
+    "quote": null,
+    "quoteExpiresAt": null,
+    "filled": { "shares": 0.1804, "usd": 25, "price": 138.58, "feeUsd": 0.03 },
+    "tx": "0x5d1f0c2b9a3e4f6071829304a5b6c7d8e9f00112233445566778899aabbccdd",
+    "createdAt": "2026-12-23T18:02:32.000Z",
+    "updatedAt": "2026-12-23T18:02:41.000Z",
+    "expiresAt": "2026-12-23T18:04:32.000Z",
+    "approvalUrl": null
+  },
+  "toSign": null
+}

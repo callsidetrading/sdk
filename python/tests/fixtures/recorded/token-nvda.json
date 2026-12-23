@@ -1,0 +1,78 @@
+{
+  "symbol": "NVDA",
+  "name": "NVIDIA",
+  "address": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+  "logoUrl": "https://cdn.robinhood.com/ncw_assets/logos/0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec.png",
+  "tradable": true,
+  "price": 138.06249999778132,
+  "change24h": null,
+  "hold": null,
+  "multiplier": 1.0018819311192608,
+  "roundTheClock": true,
+  "isin": "US67066G1040",
+  "session": "regular",
+  "reference": {
+    "price": 138.06249999778132,
+    "source": "median",
+    "chainlink": 137.85499999556265,
+    "chainlinkAt": "2026-12-23T17:44:21.000Z",
+    "robinhood": 138.26999999999998,
+    "pools": 137.92393834889324,
+    "bandBps": 75
+  },
+  "issuer": { "paused": false, "oraclePaused": false },
+  "nextMultiplier": null,
+  "pools": [
+    {
+      "id": "0x000000000000000000000000c0be1cb0f674d9737c72b2a63fc542361185b807",
+      "venue": "Uniswap v3",
+      "cash": "ETH",
+      "feeBps": 30,
+      "price": 137.67199106949036,
+      "depthUsd": 100000
+    },
+    {
+      "id": "0x00000000000000000000000062ab521f71431f78ac374cdbadc6cda3c8916b6c",
+      "venue": "Uniswap v3",
+      "cash": "ETH",
+      "feeBps": 5,
+      "price": 137.91333649773685,
+      "depthUsd": 100000
+    },
+    {
+      "id": "0x000000000000000000000000d4eb21209c4d6093f80b5b84f5c45cc093ea14a3",
+      "venue": "Uniswap v3",
+      "cash": "USDG",
+      "feeBps": 5,
+      "price": 138.25074099006028,
+      "depthUsd": 50000
+    },
+    {
+      "id": "0x000000000000000000000000ee141c6878256984d5b8f88c4b70aa3d29226d50",
+      "venue": "Aerodrome Slipstream",
+      "cash": "ETH",
+      "feeBps": 2.51,
+      "price": 137.90126971908686,
+      "depthUsd": 25000
+    },
+    {
+      "id": "0x000000000000000000000000a1513da56f71b83d98124d645828a14a191b8010",
+      "venue": "Aerodrome Slipstream",
+      "cash": "USDG",
+      "feeBps": 4.96,
+      "price": 138.26929812438595,
+      "depthUsd": 25000
+    },
+    {
+      "id": "0x000000000000000000000000b944cec30bd4175855215d767adc81f39e5f7e2b",
+      "venue": "Uniswap v3",
+      "cash": "USDG",
+      "feeBps": 30,
+      "price": 138.10868858443396,
+      "depthUsd": 10000
+    }
+  ],
+  "corporateActions": [
+    { "type": "cash_dividend", "status": "in_progress", "exDate": "2026-12-02", "processDate": "2026-12-23" }
+  ]
+}

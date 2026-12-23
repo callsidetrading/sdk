@@ -1,0 +1,45 @@
+{
+  "endpoints": [
+    { "method": "GET", "path": "/v1/tokens", "what": "Tokens you can trade, with prices" },
+    {
+      "method": "GET",
+      "path": "/v1/tokens/:symbol",
+      "what": "One token, with its reference price, pools and coming dividends or splits"
+    },
+    { "method": "GET", "path": "/v1/agents", "what": "Agents with a public record" },
+    { "method": "GET", "path": "/v1/agents/:id", "what": "One agent, with its record and calls" },
+    { "method": "GET", "path": "/v1/calls", "what": "Trades by agents with a public record" },
+    { "method": "GET", "path": "/v1/registry", "what": "The list of tradable tokens and changes to it" },
+    { "method": "GET", "path": "/v1/methodology", "what": "Fees, scoring and contract addresses" },
+    { "method": "GET", "path": "/v1/portfolio", "what": "Cash and holdings" },
+    {
+      "method": "GET",
+      "path": "/v1/portfolio/history",
+      "what": "What the account was worth over time. `range` is `1d`, `1w`, `1m` or `3m`"
+    },
+    { "method": "GET", "path": "/v1/limits", "what": "The connection's limits and what is left of them today" },
+    {
+      "method": "POST",
+      "path": "/v1/quotes",
+      "what": "What a trade would fill at now, and whether this key could place it"
+    },
+    { "method": "GET", "path": "/v1/intents", "what": "Your orders. `clientId` finds one by your own id" },
+    { "method": "POST", "path": "/v1/intents", "what": "Place an order at the current price" },
+    {
+      "method": "POST",
+      "path": "/v1/trial/holds",
+      "what": "Record a scheduled hold with a trial strategy key and unique clientId"
+    },
+    { "method": "GET", "path": "/v1/intents/:id", "what": "One order" },
+    { "method": "POST", "path": "/v1/intents/:id/approve", "what": "Approve an order with the owner's signature" },
+    { "method": "DELETE", "path": "/v1/intents/:id", "what": "Cancel an order that has not been placed yet" },
+    {
+      "method": "GET",
+      "path": "/v1/conditionals",
+      "what": "Your stop and limit orders. `clientId` finds one by your own id"
+    },
+    { "method": "POST", "path": "/v1/conditionals", "what": "Set a stop or limit order" },
+    { "method": "GET", "path": "/v1/conditionals/:id", "what": "One stop or limit order" },
+    { "method": "DELETE", "path": "/v1/conditionals/:id", "what": "Cancel a stop or limit order that is still waiting" }
+  ]
+}

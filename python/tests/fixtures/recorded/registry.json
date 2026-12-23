@@ -1,0 +1,38 @@
+{
+  "chainId": 4663,
+  "contract": "0x162aD6cb8c9e62Af9f7253616Db745F308Fe7b05",
+  "tokens": [
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "address": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+      "isin": "US67066G1040",
+      "chainlinkFeed": "0x379EC4f7C378F34a1B47E4F3cbeBCbAC3E8E9F15",
+      "chainlinkFeed247": "0x321A36e441DfBadA01Aa6f9884F14a344E133D1F",
+      "approvedBy": ["0xCF801d62EDbd59d93a7C6566110b667B4CEc987c"],
+      "sha256": "0x248c1150860cfe89e8d22459dadf2df62b41350b3710068356038bc6309f19de"
+    },
+    {
+      "symbol": "SPY",
+      "name": "SPDR S&P 500 ETF Trust",
+      "address": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+      "isin": "US78462F1030",
+      "chainlinkFeed": "0x319724394D3A0e3669269846abE664Cd621f9f6A",
+      "chainlinkFeed247": null,
+      "approvedBy": ["0xCF801d62EDbd59d93a7C6566110b667B4CEc987c"],
+      "sha256": "0x248c1150860cfe89e8d22459dadf2df62b41350b3710068356038bc6309f19de"
+    }
+  ],
+  "changes": [
+    {
+      "sha256": "0x248c1150860cfe89e8d22459dadf2df62b41350b3710068356038bc6309f19de",
+      "note": "bootstrap",
+      "proposer": "0xCF801d62EDbd59d93a7C6566110b667B4CEc987c",
+      "approver": "0xCF801d62EDbd59d93a7C6566110b667B4CEc987c",
+      "status": "done",
+      "readyAt": "2026-12-23T13:13:32.000Z",
+      "executedAt": "2026-12-23T13:13:32.000Z",
+      "tx": "0x32a192bd77551c71dfd6b85c81c41996d83d8058227398b197ed354432c7422d"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "account": "0x7a3C1c0f5E2b8d4A9f6e0B1c2D3e4F5a6B7c8D9e",
+  "totalUsd": 512.4,
+  "unpricedHoldings": 1,
+  "profitUsd": 1.2,
+  "cash": { "usdg": 487.4, "usdgUsd": 487.4, "eth": 0, "ethUsd": 0 },
+  "holdings": [
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "address": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+      "shares": 0.1804,
+      "sharePrice": 138.58,
+      "valueUsd": 25,
+      "costUsd": 23.8,
+      "averageCost": 131.93,
+      "profitUsd": 1.2,
+      "inUniverse": true,
+      "hold": null
+    },
+    {
+      "symbol": "SPY",
+      "name": "SPDR S&P 500 ETF Trust",
+      "address": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+      "shares": 0.01,
+      "sharePrice": null,
+      "valueUsd": 0,
+      "costUsd": null,
+      "averageCost": null,
+      "profitUsd": null,
+      "inUniverse": true,
+      "hold": "no_reference"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "limits": {
+    "approveEach": false,
+    "maxTradeUsd": 250,
+    "maxDayUsd": 500,
+    "maxTokenBps": 2500,
+    "maxSlippageBps": 100,
+    "sessions": ["regular", "extended"],
+    "expiresInDays": 30,
+    "tokens": []
+  },
+  "leftTodayUsd": 475,
+  "expiresAt": "2027-01-22T18:00:00.000Z"
+}
