@@ -42,6 +42,11 @@
       "bun": "./src/openai-agents.ts",
       "types": "./dist/openai-agents.d.ts",
       "default": "./dist/openai-agents.js"
+    },
+    "./mastra": {
+      "bun": "./src/mastra.ts",
+      "types": "./dist/mastra.d.ts",
+      "default": "./dist/mastra.js"
     }
   },
   "files": [
@@ -64,6 +69,7 @@
   },
   "devDependencies": {
     "@langchain/core": "1.5.5",
+    "@mastra/core": "1.89.0",
     "@openai/agents": "0.23.2",
     "@types/bun": "1.4.5",
     "@types/json-schema": "7.0.15",
@@ -74,12 +80,16 @@
   },
   "peerDependencies": {
     "@langchain/core": "^1.5.5",
+    "@mastra/core": "^1.89.0",
     "@openai/agents": "^0.23.2",
     "ai": "^7.1.7",
     "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
     "@langchain/core": {
+      "optional": true
+    },
+    "@mastra/core": {
       "optional": true
     },
     "@openai/agents": {
