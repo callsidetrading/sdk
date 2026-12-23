@@ -1,0 +1,15 @@
+{
+  "name": "callsidetrading",
+  "description": "Claude Code plugins for building on Callside",
+  "owner": {
+    "name": "Callside",
+    "url": "https://callsidetrading.com"
+  },
+  "plugins": [
+    {
+      "name": "callside",
+      "source": "./plugin",
+      "category": "development"
+    }
+  ]
+}

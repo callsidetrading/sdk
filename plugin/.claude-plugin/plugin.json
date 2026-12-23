@@ -1,0 +1,14 @@
+{
+  "name": "callside",
+  "displayName": "Callside",
+  "version": "0.1.0",
+  "description": "Write code against the Callside TypeScript SDK and REST API, guided by the current handbook. Read-only: it holds no key and cannot place orders.",
+  "author": {
+    "name": "Callside",
+    "url": "https://callsidetrading.com"
+  },
+  "homepage": "https://docs.callsidetrading.com/developers/claude-code/",
+  "repository": "https://github.com/callsidetrading/sdk",
+  "license": "MIT",
+  "keywords": ["callside", "stock-tokens", "robinhood-chain", "sdk", "agents"]
+}

@@ -61,6 +61,17 @@ needs no model provider or network. Run it with `bun examples/openai-agents.ts`.
 `@openai/agents@0.23.2` and `zod@4.6.7`, and the Agents SDK needs Node.js 22 or later. Use the checkout containing
 the example.
 
+## Claude Code
+
+This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that
+writes code against this SDK and the REST API, guided by the current handbook. It holds no key and cannot place
+orders.
+
+```
+/plugin marketplace add callsidetrading/sdk
+/plugin install callside@callsidetrading
+```
+
 ## Paper competition
 
 Check the [paper competition](https://callsidetrading.com/competition/) for entry dates and rules.
@@ -158,7 +169,7 @@ separate.
 | `buy(symbol, usd, more?)`                    | Buys for an amount in dollars                                             |
 | `sell(symbol, amount, more?)`                | Sells dollars, shares or a percentage of the holding                      |
 | `place(order)`                               | Places any order                                                          |
-| `settled(id, timeoutMs?)`                    | Polls for a final status for up to three minutes by default                |
+| `settled(id, timeoutMs?)`                    | Polls for a final status for up to three minutes by default               |
 | `order(id)`, `orders(filter?)`, `cancel(id)` | Reads and cancels orders                                                  |
 | `portfolio()`                                | Cash, and holdings with the profit on them                                |
 | `limits()`                                   | The connection's limits and what is left of them today                    |
@@ -232,7 +243,7 @@ same between versions:
 | Code                                                     | Meaning                                                                          |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `over_trade_limit`, `over_day_limit`, `over_token_limit` | The order is outside the connection's limits                                     |
-| `total_unavailable`                                      | A buy must wait until the service can value accounts for the combined cap       |
+| `total_unavailable`                                      | A buy must wait until the service can value accounts for the combined cap        |
 | `limit_halved`                                           | Pools are more than 3% off, so half the limit per trade applies for now          |
 | `outside_band`, `no_route`                               | The pools are too far from the reference price                                   |
 | `market_closed`, `trading_halt`, `corporate_action`      | The token isn't trading right now                                                |
@@ -241,7 +252,7 @@ same between versions:
 | `bad_input`                                              | A field in the request is wrong or unknown                                       |
 | `unknown_token`                                          | There is no token by that name                                                   |
 | `not_enough_cash`, `not_enough_shares`                   | The account doesn't hold enough                                                  |
-| `nothing_to_sell`, `too_small`                           | It holds none, or the order is below the applicable minimum                       |
+| `nothing_to_sell`, `too_small`                           | It holds none, or the order is below the applicable minimum                      |
 | `slow_down`                                              | Too many requests this minute                                                    |
 | `no_answer`                                              | Callside couldn't be reached, or a gateway in front of it timed out or failed    |
 | `unexpected_reply`                                       | Something other than Callside's API answered, such as a wrong address or a proxy |
