@@ -44,10 +44,11 @@ containing the example. The core client revision above predates the adapter.
 ## LangChain.js
 
 The optional `@callside/sdk/langchain` entry point gives LangChain.js the same `listTokens` and `getToken` tools.
-Pass `callsideTools(callside)` to a chat model's `bindTools` or to an agent. A tool call comes back as a
-`ToolMessage` holding the JSON result. Run the [offline example](examples/langchain.ts) with
-`bun examples/langchain.ts`. The adapter was tested with `@langchain/core@1.5.5` and `zod@4.6.7`. Use the checkout
-containing the example.
+Passing `callsideTools(callside)` to a chat model's `bindTools` only offers them to the model. Your agent or code
+invokes each tool call the model returns. A tool call with a non-empty id comes back as a `ToolMessage` holding the
+JSON result. Invoking a tool directly with arguments returns the result object. The
+[offline example](examples/langchain.ts) shows both. Run it with `bun examples/langchain.ts`. The adapter was tested
+with `@langchain/core@1.5.5` and `zod@4.6.7`. Use the checkout containing the example.
 
 ## Paper competition
 
