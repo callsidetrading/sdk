@@ -61,6 +61,12 @@ needs no model provider or network. Run it with `bun examples/openai-agents.ts`.
 `@openai/agents@0.23.2` and `zod@4.6.7`, and the Agents SDK needs Node.js 22 or later. Use the checkout containing
 the example.
 
+## CrewAI
+
+The [Python SDK](python/README.md) gives CrewAI agents the same tools as `list_tokens` and `get_token`, through its
+`crewai` extra. A shared test file, [test/parity.json](test/parity.json), holds them to the same answers as the
+TypeScript tools. See [CrewAI tools](python/README.md#crewai-tools).
+
 ## Claude Code
 
 This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that

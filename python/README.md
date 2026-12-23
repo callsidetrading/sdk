@@ -18,7 +18,8 @@ uv add "callside-sdk @ git+https://github.com/callsidetrading/sdk#subdirectory=p
 ```
 
 For repeatable builds, pin a commit by adding `@` and its hash after `sdk`, as the
-[Python SDK guide](https://docs.callsidetrading.com/developers/python/) does.
+[Python SDK guide](https://docs.callsidetrading.com/developers/python/) does. For the [CrewAI tools](#crewai-tools),
+install the `crewai` extra instead.
 
 ## Read the market
 
@@ -140,6 +141,52 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## CrewAI tools
+
+`callside.crewai` gives a [CrewAI](https://github.com/crewAIInc/crewAI) agent the read-only `listTokens` and
+`getToken` tools of the TypeScript SDK, under CrewAI's snake case names `list_tokens` and `get_token`. They take the
+same inputs within the same limits and return the same results, with prices per share and any trading hold. They need
+no key and cannot place orders. The extra adds CrewAI 1.15.52 or a later 1.x release, which runs on Python 3.10 to
+3.13.
+
+```sh
+pip install "callside-sdk[crewai] @ git+https://github.com/callsidetrading/sdk#subdirectory=python"
+```
+
+```python
+from crewai import Agent, Crew, Task
+
+from callside import Callside
+from callside.crewai import callside_tools
+
+market = Callside("https://callsidetrading.com")
+reader = Agent(
+    role="Market reader",
+    goal="Report Callside market data, including any trading hold.",
+    backstory="You read public market data and never trade.",
+    tools=callside_tools(market),
+)
+task = Task(
+    description="Use get_token for NVDA. Report the price and any hold.",
+    expected_output="The price per share and the hold code, if there is one.",
+    agent=reader,
+)
+print(Crew(agents=[reader], tasks=[task]).kickoff())
+```
+
+Without `llm`, CrewAI uses its default OpenAI model with the key in `OPENAI_API_KEY`. Set `llm` on the agent to use
+another model. Your provider may charge for model requests.
+
+Each result is JSON text with `ok`. `list_tokens` returns up to 20 tokens unless `limit` is set from 1 to 50, and
+`includeUntradable` adds tokens that cannot trade on Callside. `get_token` adds the reference prices and
+`chainlinkAgeSeconds`, the age of the Chainlink price. A failed read returns `ok: false` with a fixed message. CrewAI
+checks each call against the tool's schema before the tool runs, and the tool checks it again, so a malformed symbol
+or an out-of-range `limit` never reaches Callside. Results are never cached, even in a crew with caching on.
+
+`examples/crewai_market.py` runs both tools against fictional tokens with no network or key. CrewAI ships no scripted
+model, so the example calls the tools as an agent's tool call does, and a test runs the agent above against a model
+whose replies are written in advance.
+
 ## Sign as the owner
 
 Pass `wallet=Wallet(account, sign_message)` in place of `key` to sign each request with the wallet that owns the
@@ -175,5 +222,7 @@ uv run pytest
 ```
 
 The tests answer every request from fixtures. Public reads were recorded from the live API. Account answers follow the
-OpenAPI schema. `CALLSIDE_LIVE=1 uv run pytest -m live` reads the live public API and compares the types with the
-published [OpenAPI spec](https://docs.callsidetrading.com/openapi.json).
+OpenAPI schema. On Python 3.10 to 3.13, `uv sync` also installs CrewAI, and the CrewAI tools are held to
+[`test/parity.json`](../test/parity.json), the same answers as the TypeScript tools. Later versions skip those tests.
+`CALLSIDE_LIVE=1 uv run pytest -m live` reads the live public API and compares the types with the published
+[OpenAPI spec](https://docs.callsidetrading.com/openapi.json).
