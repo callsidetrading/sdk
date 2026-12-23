@@ -32,6 +32,11 @@
       "bun": "./src/ai.ts",
       "types": "./dist/ai.d.ts",
       "default": "./dist/ai.js"
+    },
+    "./langchain": {
+      "bun": "./src/langchain.ts",
+      "types": "./dist/langchain.d.ts",
+      "default": "./dist/langchain.js"
     }
   },
   "files": [
@@ -53,6 +58,7 @@
     "prepack": "bun run build"
   },
   "devDependencies": {
+    "@langchain/core": "1.5.5",
     "@types/bun": "1.4.5",
     "@types/json-schema": "7.0.15",
     "@types/node": "26.6.12",
@@ -61,10 +67,14 @@
     "zod": "4.6.7"
   },
   "peerDependencies": {
+    "@langchain/core": "^1.5.5",
     "ai": "^7.1.7",
     "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
+    "@langchain/core": {
+      "optional": true
+    },
     "ai": {
       "optional": true
     },

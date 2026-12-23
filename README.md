@@ -41,6 +41,14 @@ directory, run these commands in a POSIX shell with Git, Bun and npm installed.
 `@callside/sdk/ai` tools report prices and trading holds without access to an account. Use the checkout
 containing the example. The core client revision above predates the adapter.
 
+## LangChain.js
+
+The optional `@callside/sdk/langchain` entry point gives LangChain.js the same `listTokens` and `getToken` tools.
+Pass `callsideTools(callside)` to a chat model's `bindTools` or to an agent. A tool call comes back as a
+`ToolMessage` holding the JSON result. Run the [offline example](examples/langchain.ts) with
+`bun examples/langchain.ts`. The adapter was tested with `@langchain/core@1.5.5` and `zod@4.6.7`. Use the checkout
+containing the example.
+
 ## Paper competition
 
 Check the [paper competition](https://callsidetrading.com/competition/) for entry dates and rules.
