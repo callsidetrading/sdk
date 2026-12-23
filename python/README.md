@@ -153,6 +153,8 @@ no key and cannot place orders. The extra adds CrewAI 1.15.52 or a later 1.x rel
 pip install "callside-sdk[crewai] @ git+https://github.com/callsidetrading/sdk#subdirectory=python"
 ```
 
+The tools arrived in version 0.1.1. If an earlier version is installed, the same command upgrades it.
+
 ```python
 from crewai import Agent, Crew, Task
 
@@ -181,7 +183,14 @@ Each result is JSON text with `ok`. `list_tokens` returns up to 20 tokens unless
 `includeUntradable` adds tokens that cannot trade on Callside. `get_token` adds the reference prices and
 `chainlinkAgeSeconds`, the age of the Chainlink price. A failed read returns `ok: false` with a fixed message. CrewAI
 checks each call against the tool's schema before the tool runs, and the tool checks it again, so a malformed symbol
-or an out-of-range `limit` never reaches Callside. Results are never cached, even in a crew with caching on.
+or an out-of-range `limit` never reaches Callside. A crew with caching on neither stores these results nor answers a
+call from its cache, so every call reads Callside.
+
+CrewAI changes two kinds of input before the tools see it. If the model supports function calling, a call with a
+field the tool does not define is refused, as it is by the TypeScript tools. If CrewAI reads the call from the model's
+text instead, it drops that field and runs the call with the rest. CrewAI's function-calling schema also asks the model
+for every field, with `null` for any it leaves out, so the tools read `null` as a field left out. The OpenAI Agents
+SDK tools do the same. The Vercel AI SDK and LangChain.js tools refuse `null`.
 
 `examples/crewai_market.py` runs both tools against fictional tokens with no network or key. CrewAI ships no scripted
 model, so the example calls the tools as an agent's tool call does, and a test runs the agent above against a model

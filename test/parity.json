@@ -352,6 +352,7 @@
     { "tool": "getToken", "input": { "symbol": "../account" } },
     { "tool": "getToken", "input": { "symbol": "NVDA\n" } },
     { "tool": "getToken", "input": { "symbol": 7 } },
+    { "tool": "getToken", "input": { "symbol": null } },
     { "tool": "getToken", "input": { "symbol": "AAPL", "key": "x" } },
     { "tool": "listTokens", "input": { "url": "x" } },
     { "tool": "listTokens", "input": { "query": "https://example.com" } },

@@ -5,16 +5,16 @@ import json
 import os
 import runpy
 import socket
-from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NoReturn, Protocol
 
 import httpx
 import pytest
 from crewai import Agent, Crew, CrewOutput, Task
 from crewai.llms.base_llm import BaseLLM
 from crewai.tools import BaseTool
+from crewai.tools.base_tool import never_cached
 from crewai.utilities.string_utils import sanitize_tool_name
 from helpers import Recorder, callside
 from pydantic import Field, ValidationError
@@ -69,7 +69,8 @@ def test_the_tools_are_the_typescript_tools_under_crewai_names() -> None:
         assert fields(schema) == shared["input"]["properties"]
         assert schema.get("required", []) == shared["input"]["required"]
         assert schema["additionalProperties"] is shared["input"]["additionalProperties"]
-        assert tool.cache_function({}, "{}") is False
+        assert never_cached(tool)
+        assert never_cached(tool.to_structured_tool())
 
 
 @pytest.mark.parametrize("case", SHARED["cases"], ids=lambda case: f"{case['tool']} {as_json(case['input'])}")
@@ -123,18 +124,23 @@ def test_a_failed_read_keeps_the_upstream_message_from_the_model() -> None:
 
 
 ANSWER = "Done."
+STALE = '{"ok":true,"token":{"symbol":"DEMO","price":1,"holdCode":null}}'
 
 
-def script(calls: str, symbol: str) -> list[Any]:
-    """A get_token call for `symbol`, then the answer. Without native tool calls, CrewAI reads the call from text."""
-    arguments = json.dumps({"symbol": symbol})
+def script(calls: str, tool: str, arguments: dict[str, Any]) -> list[Any]:
+    """One call to `tool`, then the answer. Without native tool calls, CrewAI reads the call from text."""
+    given = json.dumps(arguments)
     if calls == "native":
-        call = {"id": "call-1", "type": "function", "function": {"name": "get_token", "arguments": arguments}}
+        call = {"id": "call-1", "type": "function", "function": {"name": tool, "arguments": given}}
         return [[call], ANSWER]
     return [
-        f"Thought: I should check it.\nAction: get_token\nAction Input: {arguments}",
+        f"Thought: I should check it.\nAction: {tool}\nAction Input: {given}",
         f"Thought: I know the answer.\nFinal Answer: {ANSWER}",
     ]
+
+
+def result(tool: str, given: dict[str, Any]) -> str:
+    return as_json(next(case["result"] for case in SHARED["cases"] if (case["tool"], case["input"]) == (tool, given)))
 
 
 class Scripted(BaseLLM):
@@ -154,6 +160,10 @@ class Scripted(BaseLLM):
         self.offered.append(tools)
         return self.replies[len(self.prompts) - 1]
 
+    def seen(self) -> str:
+        """Everything the model was sent after its tool call."""
+        return " ".join(str(message["content"]) for message in self.prompts[1])
+
 
 @pytest.fixture
 def offline(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,21 +178,30 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-Run = Callable[[str, str], tuple[Scripted, Recorder]]
+class Run(Protocol):
+    def __call__(
+        self, calls: str, tool: str, arguments: dict[str, Any], *, cached: str | None = None
+    ) -> tuple[Scripted, Recorder]: ...
 
 
 @pytest.fixture
 def crew(offline: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Run:
-    """Runs one crew turn in which the agent asks get_token for a symbol, then answers."""
+    """Runs one crew turn, caching on, in which the agent calls a tool once, then answers.
+
+    `cached` is put in the crew's cache first under the same tool name and arguments, as another tool of that name or
+    an earlier run would leave it.
+    """
     # CrewAI keeps each run's task output on disk. An absolute name puts it under tmp_path.
     monkeypatch.setenv("CREWAI_STORAGE_DIR", str(tmp_path))
     monkeypatch.setenv("CREWAI_DISABLE_TELEMETRY", "true")
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
     monkeypatch.setenv("CREWAI_TRACING_ENABLED", "false")
 
-    def run(calls: str, symbol: str) -> tuple[Scripted, Recorder]:
+    def run(
+        calls: str, tool: str, arguments: dict[str, Any], *, cached: str | None = None
+    ) -> tuple[Scripted, Recorder]:
         client, server = callside(answer, key=None)
-        model = Scripted(model="scripted", replies=script(calls, symbol), native=calls == "native")
+        model = Scripted(model="scripted", replies=script(calls, tool, arguments), native=calls == "native")
         agent = Agent(
             role="Market reader",
             goal="Report Callside market data, including any trading hold.",
@@ -190,8 +209,11 @@ def crew(offline: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Run:
             llm=model,
             tools=callside_tools(client, now=lambda: NOW),
         )
-        task = Task(description=f"Use get_token for {symbol}.", expected_output="The hold, if any.", agent=agent)
-        output = Crew(agents=[agent], tasks=[task]).kickoff()
+        task = Task(description=f"Use {tool}.", expected_output="The hold, if any.", agent=agent)
+        team = Crew(agents=[agent], tasks=[task], cache=True)
+        if cached is not None:
+            team._cache_handler.add(tool=tool, input=json.dumps(arguments), output=cached)
+        output = team.kickoff()
         assert isinstance(output, CrewOutput)
         assert output.raw == ANSWER
         return model, server
@@ -201,10 +223,9 @@ def crew(offline: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Run:
 
 @pytest.mark.parametrize("calls", ["text", "native"])
 def test_a_crew_agent_reads_a_hold_through_get_token(crew: Run, calls: str) -> None:
-    model, server = crew(calls, "DEMO")
+    model, server = crew(calls, "get_token", {"symbol": "DEMO"})
     assert server.paths == ["/v1/tokens/DEMO"]
-    expected = next(case["result"] for case in SHARED["cases"] if case["input"] == {"symbol": "DEMO"})
-    assert any(as_json(expected) in str(message["content"]) for message in model.prompts[1])
+    assert result("getToken", {"symbol": "DEMO"}) in model.seen()
     if calls == "native":
         offered = {tool["function"]["name"]: tool["function"]["parameters"] for tool in model.offered[0]}
         for shared in SHARED["tools"]:
@@ -213,10 +234,63 @@ def test_a_crew_agent_reads_a_hold_through_get_token(crew: Run, calls: str) -> N
 
 @pytest.mark.parametrize("calls", ["text", "native"])
 def test_a_crew_agent_gets_crewais_error_for_a_refused_symbol(crew: Run, calls: str) -> None:
-    model, server = crew(calls, "../account")
+    model, server = crew(calls, "get_token", {"symbol": "../account"})
     assert server.paths == []
-    seen = " ".join(str(message["content"]) for message in model.prompts[1])
-    assert "string_pattern_mismatch" in seen
+    assert "string_pattern_mismatch" in model.seen()
+
+
+@pytest.mark.parametrize("calls", ["text", "native"])
+def test_a_cached_answer_never_stands_in_for_a_read(crew: Run, calls: str) -> None:
+    model, server = crew(calls, "get_token", {"symbol": "DEMO"}, cached=STALE)
+    assert server.paths == ["/v1/tokens/DEMO"]
+    assert result("getToken", {"symbol": "DEMO"}) in model.seen()
+    assert STALE not in model.seen()
+
+
+@pytest.mark.parametrize("calls", ["text", "native"])
+def test_the_cached_answer_would_reach_a_tool_that_caches(
+    crew: Run, calls: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Shows the entry above sits where CrewAI looks, so the test before it proves something."""
+    monkeypatch.setattr("callside.crewai._never_cache_function", lambda *_: True)
+    model, server = crew(calls, "get_token", {"symbol": "DEMO"}, cached=STALE)
+    assert server.paths == []
+    assert STALE in model.seen()
+
+
+# Two ways CrewAI changes input before the tools see it, so a crew's calls can end differently from the TypeScript
+# tools' even though the tools match parity.json. The docs and python/README.md say both.
+
+
+@pytest.mark.parametrize(("calls", "reads"), [("text", ["/v1/tokens/DEMO"]), ("native", [])])
+def test_unknown_fields_are_dropped_from_text_calls_and_refused_in_native_calls(
+    crew: Run, calls: str, reads: list[str]
+) -> None:
+    """CrewAI drops fields the schema does not name from a text tool call before validating it, so the read goes
+    ahead with the rest. A native call reaches the tool with them, and the tool refuses it, as the TypeScript tools do.
+    """
+    model, server = crew(calls, "get_token", {"symbol": "DEMO", "key": "x"})
+    assert server.paths == reads
+    if calls == "text":
+        assert result("getToken", {"symbol": "DEMO"}) in model.seen()
+    else:
+        assert "extra_forbidden" in model.seen()
+
+
+@pytest.mark.parametrize("calls", ["text", "native"])
+def test_null_reads_as_a_field_left_out(crew: Run, calls: str) -> None:
+    """CrewAI's native schema lists every field as required and nullable, so a model sends null for each field it
+    leaves out. The OpenAI Agents SDK tools read null the same way. The AI SDK and LangChain tools refuse it.
+    """
+    model, server = crew(calls, "list_tokens", {"query": None, "includeUntradable": None, "limit": None})
+    assert server.paths == ["/v1/tokens"]
+    assert result("listTokens", {}) in model.seen()
+    if calls == "native":
+        offered = next(tool["function"] for tool in model.offered[0] if tool["function"]["name"] == "list_tokens")
+        schema = offered["parameters"]
+        assert offered["strict"] is True
+        assert schema["required"] == ["query", "includeUntradable", "limit"]
+        assert all({"type": "null"} in field["anyOf"] for field in schema["properties"].values())
 
 
 @pytest.mark.live

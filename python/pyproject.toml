@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "callside-sdk"
-version = "0.1.0"
+version = "0.1.1"
 description = "Python client for Callside: stock token prices, quotes, orders, stops and limits on Robinhood Chain."
 readme = "README.md"
 license = "MIT"

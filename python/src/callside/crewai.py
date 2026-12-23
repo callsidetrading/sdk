@@ -19,6 +19,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
+# CrewAI skips its cache, reads as well as writes, only for a tool whose cache_function is this function itself.
+from crewai.tools.base_tool import _never_cache_function
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 from ._sync import Callside
@@ -57,11 +59,6 @@ class GetTokenInput(BaseModel):
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _fresh(_args: Any = None, _result: Any = None) -> bool:
-    """Prices move, so a crew that caches tool results still reads these again."""
-    return False
 
 
 def _summary(token: Token) -> dict[str, Any]:
@@ -179,10 +176,10 @@ def callside_tools(client: Callside, *, now: Callable[[], datetime] = _utc_now) 
 
     CrewAI checks the model's arguments against each tool's schema before the tool reads anything, and refuses the
     call otherwise. Each result is JSON with `ok`. A failed read gives `{"ok": false, "error": {"code": "read_failed",
-    ...}}` and never the upstream message. `now` returns the time, with its timezone, that `chainlinkAgeSeconds` is
-    measured at.
+    ...}}` and never the upstream message. Prices move, so a crew with caching on neither stores these results nor
+    answers a call from its cache. `now` returns the time, with its timezone, that `chainlinkAgeSeconds` is measured at.
     """
     return [
-        _ListTokens(client=client, now=now, cache_function=_fresh),
-        _GetToken(client=client, now=now, cache_function=_fresh),
+        _ListTokens(client=client, now=now, cache_function=_never_cache_function),
+        _GetToken(client=client, now=now, cache_function=_never_cache_function),
     ]

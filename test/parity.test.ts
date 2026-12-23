@@ -107,6 +107,25 @@ describe('behaviour', () => {
       expect(reads).toEqual([]);
     },
   );
+
+  // Kept out of parity.json because the adapters differ. The OpenAI Agents SDK, like CrewAI, has the model send null
+  // for each field it leaves out, and reads null as left out.
+  test.each<[Name, object]>([
+    ['listTokens', { limit: null }],
+    ['listTokens', { query: null, includeUntradable: null, limit: null }],
+  ])(
+    '%s input %j is refused by the AI SDK and LangChain tools and read as left out by the Agents tools',
+    async (name, input) => {
+      const { client, reads } = countingReader();
+      const call = adapters(client);
+      expect(await call.aiAccepts(name, input)).toBe(false);
+      await expect(call.langchain(name, input)).rejects.toBeInstanceOf(ToolInputParsingException);
+      expect(reads).toEqual([]);
+      const leftOut = await call.agents(name, {});
+      expect(leftOut).toMatchObject({ ok: true });
+      expect(await call.agents(name, input)).toEqual(leftOut);
+    },
+  );
 });
 
 describe('answers shared with the Python tools', () => {
