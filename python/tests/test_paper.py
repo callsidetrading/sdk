@@ -91,6 +91,40 @@ def test_does_not_follow_a_redirect_retry_a_failed_submission_or_accept_a_mismat
     assert replies == []
 
 
+@pytest.mark.parametrize(
+    ("sent", "echo"),
+    [
+        ({"side": "hold", "percent": 0}, {"side": "hold", "percent": False}),
+        ({"side": "buy", "percent": 1}, {"side": "buy", "percent": True}),
+    ],
+)
+def test_a_receipt_with_a_boolean_percent_does_not_match(sent: PaperDecision, echo: Any) -> None:
+    client = paper(lambda _: httpx.Response(200, json={**ENTRY, "at": 20, "received": 10, "value": echo}))
+    with pytest.raises(PaperError) as err:
+        client.submit(sent)
+    assert (err.value.uncertain, err.value.status) == (True, 200)
+
+
+@pytest.mark.parametrize("path", ["check", "submit"])
+def test_a_rate_limit_is_a_refusal_that_recorded_nothing(path: str) -> None:
+    client = paper(lambda _: httpx.Response(429, json={"error": "Too many submissions"}))
+    with pytest.raises(PaperError) as err:
+        getattr(client, path)(DECISION)
+    assert (err.value.status, err.value.uncertain) == (429, False)
+    assert str(err.value) == "Too many paper requests. Wait a minute before sending another."
+
+
+def test_a_rate_limit_stays_apart_from_a_status_the_client_does_not_know() -> None:
+    replies = [httpx.Response(429, json={"error": "Too many submissions"}), httpx.Response(418, text="<html>")]
+    client = paper(lambda _: replies.pop(0))
+    outcomes = []
+    for _ in range(2):
+        with pytest.raises(PaperError) as err:
+            client.submit(DECISION)
+        outcomes.append((err.value.status, err.value.uncertain, err.value.message.startswith("Too many")))
+    assert outcomes == [(429, False, True), (418, True, False)]
+
+
 def test_keeps_what_went_wrong_underneath_as_the_cause() -> None:
     client = paper(lambda _: httpx.Response(200, text='{"id":', headers={"content-type": "application/json"}))
     with pytest.raises(PaperError) as err:

@@ -116,6 +116,7 @@ class AsyncCallside:
         return await self._run(_core.limits())
 
     async def quote(self, symbol: str, side: Side, amount: Amount, *, cash: Cash | None = None) -> Preview:
+        """Previews a trade. It trades no assets. See `Callside.quote`."""
         return await self._run(_core.quote_op(symbol, side, amount, cash))
 
     async def place(
@@ -128,7 +129,7 @@ class AsyncCallside:
         reason: str | None = None,
         client_id: str | None = None,
     ) -> Placed:
-        """Places an order at the current price. It trades real assets. See `Callside.place` for `client_id`."""
+        """Places an order at the current price. It trades real assets. See `Callside.place` before you retry one."""
         return await self._run(_core.place(symbol, side, amount, cash, reason, client_id))
 
     async def buy(
@@ -218,6 +219,8 @@ class AsyncCallside:
         return await self._run(_core.conditionals(client_id, status, open_only, limit))
 
     async def cancel_conditional(self, id: str) -> Conditional:
+        """Cancels a stop or limit order. With `code` `too_late`, its order `orderId` was already sent and can still
+        fill. See `Callside.cancel_conditional`."""
         return await self._run(_core.cancel_conditional(id))
 
     async def approve(self, id: str, to_sign: ToSign, signature: str) -> Order:

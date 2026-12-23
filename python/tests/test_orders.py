@@ -225,6 +225,90 @@ def test_cancellation_needs_the_right_order_in_a_cancelled_state() -> None:
     assert len(server.seen) == 2
 
 
+class TestSaleInParts:
+    """Only the first part of a whole-holding sale carries its client id. A lookup by that id returns every part."""
+
+    @staticmethod
+    def parts() -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = fixture("samples/split-sale.json")["orders"]
+        return rows
+
+    def test_a_lookup_by_client_id_returns_the_later_parts_too(self) -> None:
+        client, server = callside(lambda _: httpx.Response(200, json={"orders": self.parts()}))
+        found = client.orders(client_id="nvda-exit-1")
+        assert [(order["clientId"], order["part"]) for order in found] == [
+            (None, {"value": 3.75, "unit": "shares"}),
+            (None, {"value": 3.9, "unit": "shares"}),
+            ("nvda-exit-1", {"value": 4.2, "unit": "shares"}),
+        ]
+        assert server.paths == ["/v1/intents?clientId=nvda-exit-1"]
+
+    def test_a_page_of_only_later_parts_is_accepted(self) -> None:
+        later = self.parts()[:2]
+        client, server = callside(lambda _: httpx.Response(200, json={"orders": later}))
+        found = client.orders(client_id="nvda-exit-1", limit=2)
+        assert [order["id"] for order in found] == [row["id"] for row in later]
+        assert {order["clientId"] for order in found} == {None}
+        assert server.paths == ["/v1/intents?clientId=nvda-exit-1&limit=2"]
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"clientId": "nvda-exit-2"},
+            {"part": None},
+            {"source": "conditional"},
+            {"source": "follow"},
+            {"source": None},
+        ],
+    )
+    def test_a_lookup_still_rejects_a_row_that_is_neither_its_own_nor_a_later_part(self, change: Any) -> None:
+        rows = self.parts()
+        rows[0] = {**rows[0], **change}
+        client, server = callside(lambda _: httpx.Response(200, json={"orders": rows}))
+        with pytest.raises(CallsideError) as err:
+            client.orders(client_id="nvda-exit-1")
+        assert (err.value.code, err.value.status) == ("unexpected_reply", 200)
+        assert len(server.seen) == 3
+
+    def test_a_list_without_a_client_id_takes_every_order(self) -> None:
+        rows = [{**row, "clientId": "other"} for row in self.parts()]
+        client, _ = callside(lambda _: httpx.Response(200, json={"orders": rows}))
+        assert len(client.orders()) == 3
+
+    def test_a_placement_is_confirmed_only_by_its_own_client_id_even_for_a_part(self) -> None:
+        reply = {"order": self.parts()[0], "repeated": True, "toSign": None}
+        client, server = callside(lambda _: httpx.Response(200, json=reply))
+        with pytest.raises(CallsideError) as err:
+            client.sell("NVDA", {"value": 100, "unit": "percent"}, client_id="nvda-exit-1")
+        assert (err.value.code, err.value.uncertain, err.value.client_id) == ("unexpected_reply", True, "nvda-exit-1")
+        assert len(server.seen) == 1
+
+    def test_a_stop_lookup_takes_no_row_without_its_client_id(self) -> None:
+        part = {"clientId": None, "part": {"value": 3.75, "unit": "shares"}, "source": "claude"}
+        stop = {**fixture("samples/conditional.json")["conditional"], **part}
+        client, _ = callside(lambda _: httpx.Response(200, json={"conditionals": [stop]}))
+        with pytest.raises(CallsideError) as err:
+            client.conditionals(client_id="nvda-protection-1")
+        assert err.value.code == "unexpected_reply"
+
+
+def test_a_stop_cancelled_too_late_names_the_order_that_can_still_fill() -> None:
+    sent = "9e2c4b7a-1d3f-4a5e-8b6c-7d8e9f0a1b04"
+    stop = {
+        **fixture("samples/conditional.json")["conditional"],
+        "status": "cancelled",
+        "code": "too_late",
+        "detail": "An order had already been sent. It can still go through.",
+        "orderId": sent,
+        "orderStatus": "submitting",
+        "doneAt": "2026-12-23T19:20:00.000Z",
+    }
+    client, server = callside(lambda _: httpx.Response(200, json={"conditional": stop}))
+    cancelled = client.cancel_conditional(stop["id"])
+    assert (cancelled["status"], cancelled["code"], cancelled["orderId"]) == ("cancelled", "too_late", sent)
+    assert server.methods == ["DELETE"]
+
+
 def test_an_exact_lookup_rejects_a_different_client_id() -> None:
     tries = 0
 

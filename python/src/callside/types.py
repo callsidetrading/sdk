@@ -376,6 +376,8 @@ class Readiness(TypedDict):
 
 
 class Preview(Quote):
+    """A quote is a preview. It trades nothing, and the order is priced again when it is placed."""
+
     readiness: Readiness
 
 
@@ -400,7 +402,8 @@ class Fill(TypedDict):
 class Order(TypedDict):
     id: str
     clientId: str | None
-    """The id you gave it. None for orders placed by a stop or limit order."""
+    """The id you gave it. None for copied trades, orders placed by a stop or limit order, and the parts after the
+    first when a holding is sold in parts."""
     symbol: str
     name: str
     side: Side
@@ -410,6 +413,7 @@ class Order(TypedDict):
     code: str | None
     requested: Requested
     part: Requested | None
+    """What this order sells, when a whole holding is sold in parts. `requested` is then the whole sale."""
     reason: str
     source: str
     connection: Connection | None
@@ -460,6 +464,7 @@ class Conditional(TypedDict):
     status: ConditionalStatus
     detail: str | None
     code: str | None
+    """`too_late` on a cancelled one whose order was already sent. That order, `orderId`, can still fill."""
     connectionId: int
     orderId: str | None
     """The order it has in the market: the latest one, when a holding is sold in parts."""

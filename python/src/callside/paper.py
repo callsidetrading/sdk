@@ -50,6 +50,7 @@ _REFUSALS = {
     401: "The paper key was rejected.",
     400: "The paper decision was rejected.",
     409: "The round is closed or a different decision was already recorded.",
+    429: "Too many paper requests. Wait a minute before sending another.",
 }
 
 
@@ -108,7 +109,9 @@ def _check(body: dict[str, Any]) -> PaperCheck:
 
 def _receipt(body: dict[str, Any], value: PaperDecision) -> PaperReceipt:
     at, received, echo = body.get("at"), body.get("received"), body.get("value")
-    matches = isinstance(echo, dict) and echo.get("side") == value["side"] and echo.get("percent") == value["percent"]
+    side, percent = (echo.get("side"), echo.get("percent")) if isinstance(echo, dict) else (None, None)
+    # A bool is an int in Python, so True and False would pass for 1 and 0.
+    matches = side == value["side"] and not isinstance(percent, bool) and percent == value["percent"]
     if not _time(at) or not _time(received) or received >= at or not matches:
         raise PaperError("The paper decision has no matching receipt. Check the record before retrying.", 200, True)
     return {"id": body["id"], "season": body["season"], "at": at, "received": received, "value": value}

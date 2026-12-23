@@ -140,6 +140,7 @@ def test_account_reads_come_back_as_sent() -> None:
         ("samples/quote.json", SCHEMAS["Preview"]),
         ("samples/placed.json", Placed),
         ("samples/filled.json", SCHEMAS["OrderToSign"]),
+        ("samples/split-sale.json", SCHEMAS["OrderList"]),
         ("samples/conditional.json", PlacedConditional),
         ("samples/portfolio.json", Portfolio),
         ("samples/limits.json", Limits),

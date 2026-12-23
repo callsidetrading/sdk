@@ -133,7 +133,8 @@ class Callside:
         return self._run(_core.limits())
 
     def quote(self, symbol: str, side: Side, amount: Amount, *, cash: Cash | None = None) -> Preview:
-        """Prices a trade without placing it, and says in `readiness` whether this key could place it now."""
+        """Previews a trade, and says in `readiness` whether this key could place it now. A quote trades no assets and
+        holds no price: an order is priced again when it is placed."""
         return self._run(_core.quote_op(symbol, side, amount, cash))
 
     def place(
@@ -148,9 +149,10 @@ class Callside:
     ) -> Placed:
         """Places an order at the current price. It trades real assets.
 
-        With a `client_id`, the client may send it again after a dropped connection, and the server places it once.
-        Without one it is sent once, under an id made up for it: after an `uncertain` error, look it up with the
-        error's `client_id` before sending anything again.
+        Save the `client_id` before you call. After a dropped connection or a server error, the client sends the same
+        request under that id, and Callside places it once. Only a retry with the same id and the same request is safe:
+        a new id can place a second order. Without a `client_id`, the order is sent once under an id made up for it.
+        After an `uncertain` error, look it up with `orders(client_id=err.client_id)` before sending anything again.
         """
         return self._run(_core.place(symbol, side, amount, cash, reason, client_id))
 
@@ -184,11 +186,13 @@ class Callside:
     def orders(
         self, *, client_id: str | None = None, status: OrderStatus | None = None, limit: int | None = None
     ) -> list[Order]:
-        """Orders, newest first. `client_id` finds the one sent with that id."""
+        """Orders, newest first. `client_id` finds the one sent with that id. When a whole holding is sold in parts,
+        it also finds the parts after the first, whose `clientId` is None and whose `part` says what each sells."""
         return self._run(_core.orders(client_id, status, limit))
 
     def cancel(self, id: str) -> Order:
-        """Cancels an order that hasn't been sent yet. Returns it only once it is cancelled."""
+        """Cancels an order that hasn't been sent yet. Returns it only once it is cancelled. An order already being
+        placed is refused with `too_late`: read it again with `order(id)`, since it can still fill."""
         return self._run(_core.cancel(id))
 
     def settled(self, id: str, timeout: float = _core.SETTLES_S) -> Order:
@@ -234,8 +238,12 @@ class Callside:
         """Sets a stop or limit order, which trades real assets once its price is reached. Needs the connection's key.
 
         A limit (a sale `at_or_above` or a buy `at_or_below`) fills at its price or better after the fee. A stop fills
-        at the price of that moment. `days` is how long it waits, 30 unless you say otherwise. With a `client_id` it
-        may be sent again after a dropped connection, and the same id returns the first, even after it fired.
+        at the price of that moment. `days` is how long it waits, 30 unless you say otherwise.
+
+        With a `client_id`, the client sends the same request again after a dropped connection or a server error, and
+        the same id returns the first, even after it fired. After an `uncertain` error, look it up with
+        `conditionals(client_id=...)`. Without a `client_id`, nothing is made up for it and it is sent once: read the
+        recent `conditionals()` before sending it again, because a resend can set a second one.
         """
         return self._run(_core.place_conditional(symbol, side, amount, trigger, days, reason, client_id))
 
@@ -254,6 +262,8 @@ class Callside:
         return self._run(_core.conditionals(client_id, status, open_only, limit))
 
     def cancel_conditional(self, id: str) -> Conditional:
+        """Cancels a stop or limit order, and its order unless that was already sent. Then `code` is `too_late` and
+        `orderId` names the order, which can still fill: follow it with `settled(orderId)`."""
         return self._run(_core.cancel_conditional(id))
 
     def approve(self, id: str, to_sign: ToSign, signature: str) -> Order:

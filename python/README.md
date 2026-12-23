@@ -52,6 +52,9 @@ order for a held token is refused with the hold's code, such as `no_reference`.
 Make an API key on a connection in your Callside account and keep it in your secret manager as `CALLSIDE_KEY`. The
 client sends it only to the origin you give it, and never prints it.
 
+A quote is a preview. It prices the trade and says whether this key could place it now, and it trades no assets. The
+order is priced again when it is placed.
+
 The next example places a live order. It buys $25 of NVDA with the account's own funds, so run it only when the owner
 has authorised the trade.
 
@@ -77,7 +80,7 @@ with Callside("https://callsidetrading.com", key=os.environ["CALLSIDE_KEY"]) as 
 | `cancel(id)`                                         | The order, once cancelled                                       |
 | `place_conditional(symbol, side, amount, trigger)`   | A stop or limit order, as `{conditional, repeated}`             |
 | `conditional(id)`, `conditionals(...)`               | Stops and limits                                                |
-| `cancel_conditional(id)`                             | The stop or limit, once cancelled                               |
+| `cancel_conditional(id)`                             | The stop or limit, once cancelled. Check `code` for `too_late`  |
 | `approve(id, to_sign, signature)`                    | The order, once the owner has signed it                         |
 | `portfolio()`, `limits()`                            | Cash and holdings, and the connection's limits for today        |
 
@@ -86,15 +89,38 @@ with Callside("https://callsidetrading.com", key=os.environ["CALLSIDE_KEY"]) as 
 
 ## When the connection drops
 
-Give every order a `client_id` and save it before you call. After a lost answer or a server failure, the client then
-sends the order again under the same id, for up to three attempts, and Callside places it once. The answer has
-`repeated` set when the order was already there. Without a `client_id`, the client sends the order once under an id it
-makes up.
-
 Refusals raise `CallsideError`. Its `code` is the API's [error code](../API.md#errors), such as `over_day_limit` or
 `market_closed`, and stays the same between versions. Its message is written for people. The client adds `no_answer`
 when Callside couldn't be reached, and `unexpected_reply` when something else answered. When `error.uncertain` is
-true, the order may have been placed: look it up with `orders(client_id=error.client_id)` before sending anything again.
+true, the request may have gone through.
+
+A retry is safe only when it sends the same request under the same saved `client_id`. Callside then returns the first
+order with `repeated` set and places nothing new. The client does this by itself after a lost answer or a server
+failure, for up to three attempts. A new id can place a second order. A different symbol, side, amount or cash choice
+under the same id is refused with `id_used`.
+
+- **Orders.** Save a `client_id` before you call. Without one, `buy`, `sell` and `place` send the order once under an id
+  the client makes up, and `error.client_id` carries it. Look the order up with `orders(client_id=error.client_id)`
+  before you send anything again. An empty list can mean the first request is still on its way, so read again.
+- **Stops and limits.** `place_conditional` makes up no id. With your own `client_id`, look it up with
+  `conditionals(client_id=...)`. Without one, read the recent `conditionals()` and look for a match before you send it
+  again. Callside reuses a matching stop only while it waits or has just fired, so a later resend can set a second one.
+- **Sales in parts.** When a whole holding is sold in parts, only the first part carries the `client_id`.
+  `orders(client_id=...)` also returns the parts after it, with `clientId` set to `None` and `part` saying what each
+  sells.
+
+Cancelling a stop also withdraws its order, unless that order was already sent. The stop then comes back cancelled
+with `code` set to `too_late` and the order in `orderId`, and that order can still fill. Follow it on its own:
+
+```python
+stop = client.cancel_conditional(stop_id)
+if stop["code"] == "too_late" and stop["orderId"]:
+    order = client.settled(stop["orderId"])
+    print("The stop is cancelled. Its order is", order["status"])
+```
+
+`cancel(id)` on an order that is already being placed raises `CallsideError` with `too_late`. Read it again with
+`order(id)`, because it can still fill.
 
 ## Async
 
@@ -124,7 +150,9 @@ message. Orders signed this way wait for the owner's approval: sign `placed["toS
 ## Paper competition
 
 `callside.paper.PaperClient(url, key)` checks and submits paper decisions, with the competition's own origin and key.
-`check` records nothing. `submit` records the round's decision, and the first accepted decision stands. See the
+`check` records nothing. `submit` records the round's decision, and the first accepted decision stands. Each call
+sends one request. A refusal, including HTTP 429 after more than 60 requests from one key in a minute, recorded
+nothing. When `uncertain` is true, check the round's record before you submit again. See the
 [paper competition](../API.md#paper-competition).
 
 ## Run the offline example

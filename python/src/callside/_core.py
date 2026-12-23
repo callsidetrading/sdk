@@ -50,6 +50,8 @@ SETTLED = frozenset({"filled", "failed", "expired", "cancelled"})
 ORDER_STATES = frozenset({"awaiting_approval", "queued", "submitting", "held", *SETTLED})
 CONDITIONAL_STATES = frozenset({"open", "fired", "cancelled", "expired", "failed"})
 PATHS = {"order": "/v1/intents", "conditional": "/v1/conditionals"}
+# Orders placed by a stop or limit, or copied from an agent. They never carry a client id of their own.
+INTERNAL_SOURCES = frozenset({"conditional", "follow"})
 TIME_HEADER = "x-callside-time"
 TIMED_OUT = "No answer from Callside before the timeout."
 
@@ -206,12 +208,23 @@ def is_text(value: Any) -> bool:
     return isinstance(value, str)
 
 
+def later_part(row: Data) -> bool:
+    """An order after the first in a sale of a whole holding in parts. Only the first part carries the client id."""
+    source = row.get("source")
+    return (
+        row.get("clientId") is None
+        and isinstance(row.get("part"), dict)
+        and isinstance(source, str)
+        and source not in INTERNAL_SOURCES
+    )
+
+
 def answers(method: str, kind: str, id: str | None = None, client_id: str | None = None) -> Check:
     """Whether a reply is about the order that was asked for. An unrelated or incomplete reply can't confirm a write,
     even with a success status."""
     states = ORDER_STATES if kind == "order" else CONDITIONAL_STATES
 
-    def valid(row: Any) -> bool:
+    def valid(row: Any, listed: bool = False) -> bool:
         return (
             isinstance(row, dict)
             and isinstance(row.get("id"), str)
@@ -219,13 +232,14 @@ def answers(method: str, kind: str, id: str | None = None, client_id: str | None
             and isinstance(row.get("status"), str)
             and row["status"] in states
             and (id is None or row["id"] == id)
-            and (client_id is None or row.get("clientId") == client_id)
+            and (client_id is None or row.get("clientId") == client_id or (listed and later_part(row)))
         )
 
     def check(data: Data) -> bool:
         if method == "GET" and id is None:
             rows = data.get("orders" if kind == "order" else "conditionals")
-            return isinstance(rows, list) and all(valid(row) for row in rows)
+            # A list of orders by client id also has the later parts of a sale that began under that id.
+            return isinstance(rows, list) and all(valid(row, kind == "order") for row in rows)
         row = data.get(kind)
         if not isinstance(row, dict) or not valid(row):
             return False

@@ -66,6 +66,14 @@ async def test_a_refusal_after_a_lost_answer_still_counts_as_unknown() -> None:
     assert len(server.seen) == 2
 
 
+async def test_a_lookup_by_client_id_takes_a_page_of_only_later_parts() -> None:
+    later = fixture("samples/split-sale.json")["orders"][:2]
+    client, server = async_callside(lambda _: httpx.Response(200, json={"orders": later}))
+    found = await client.orders(client_id="nvda-exit-1", limit=2)
+    assert [order["part"] for order in found] == [row["part"] for row in later]
+    assert len(server.seen) == 1
+
+
 async def test_settled_waits_out_an_outage_and_returns_the_fill() -> None:
     answers = iter(
         [
