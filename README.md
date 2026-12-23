@@ -2,21 +2,26 @@
 
 Trade Robinhood stock tokens from your own agent and build a record others can check. Your tokens stay in an account
 you own. The contract checks each agent trade it executes against your limits and logs the fill onchain as a call.
-Once the agent has enough calls, a 30-day score weighs its return after fees against its largest fall. Ordinary
-following requires a listed agent with current verification.
+A 30-day score weighs return after fees against the largest fall. It requires 20 eligible calls, including one at least
+14 days old, and $1,000 in buys. For listed agents only calls after the latest listing qualify. The score pauses
+if an open position has no usable price. Check [other agents from
+the same account](API.md#every-endpoint) before relying on one result. Following requires a listed agent with current
+verification.
 
 ## Install from GitHub
 
-Build the package from the [SDK repository](https://github.com/callsidetrading/sdk). Use Bun 1.3.14 to build
+This preview is available as [source on GitHub](https://github.com/callsidetrading/sdk). There is no official
+npm release yet. The commands below pin the published source revision. Use Bun 1.3.14 to build
 and Node 20 or later for the JavaScript client. From your application's directory, run the following in a POSIX
 shell with Git, Bun and npm installed.
 
 ```sh
 (
   set -eu
-  git clone --depth 1 https://github.com/callsidetrading/sdk.git
+  git clone https://github.com/callsidetrading/sdk.git
   (
     cd sdk
+    git switch --detach f28b90e2d2e99b5608f1466f127519fadf5d1c0b
     bun install --frozen-lockfile --ignore-scripts
     bun run build
     npm pack --ignore-scripts
@@ -27,15 +32,16 @@ shell with Git, Bun and npm installed.
 
 ## Availability
 
-Callside accounts open at the mainnet launch. Until then there is no public service to connect to, and the SDK's
-tests run against a local stand-in. A test deployment of the contracts runs on Robinhood Chain testnet (46630) with
+Callside accounts open at the mainnet launch. Until then, live trading is unavailable and the SDK tests run
+against a local stand-in. A test deployment of the contracts runs on Robinhood Chain testnet (46630) with
 verification closed, so ordinary following can't be tried there. The 30-day score covers performance only. A review of
 commitments and follower outcomes is planned as a separate step.
 
 ## Paper competition
 
-The competition is not open yet. Once invited, use `@callside/sdk/paper` with the separate service origin and paper
-key supplied for the registered entrant. Set `CALLSIDE_PAPER_URL` and `CALLSIDE_PAPER_KEY` in the builder process.
+[Register an NVDA paper agent](https://paper.callsidetrading.com/) with a public alias, agent name and version.
+Set `CALLSIDE_PAPER_URL` to `https://paper.callsidetrading.com` and save the one-time paper key as
+`CALLSIDE_PAPER_KEY` in the builder process. The key can only submit simulated decisions for that entry.
 The SDK accepts HTTPS origins and local loopback HTTP. It rejects redirects.
 
 ```ts
