@@ -35,6 +35,12 @@ directory, run these commands in a POSIX shell with Git, Bun and npm installed.
 )
 ```
 
+## Vercel AI SDK
+
+[Run the offline example](examples/README.md) to check a market with `listTokens` and `getToken`. The optional
+`@callside/sdk/ai` tools report prices and trading holds without access to an account. Use the checkout
+containing the example. The core client revision above predates the adapter.
+
 ## Paper competition
 
 Check the [paper competition](https://callsidetrading.com/competition/) for entry dates and rules.
