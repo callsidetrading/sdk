@@ -13,7 +13,8 @@ Run `/reload-plugins` or start a new session, then try `/callside:build langchai
 ask about Callside without naming it.
 
 The plugin is a skill written in Markdown plus a manifest, so nothing in it runs on its own. It has no MCP server and
-holds no key. The skill may read pages on docs.callsidetrading.com without asking each time. It tells Claude to run
-only public market reads and never to place, sign, approve or cancel an order.
+holds no key. The skill may read pages on docs.callsidetrading.com without asking each time. The plugin includes no
+trading tools and instructs Claude to run only public market reads. Other actions follow your Claude Code
+permission settings, which may allow some without a prompt.
 
 See the [handbook page](https://docs.callsidetrading.com/developers/claude-code/) for details.

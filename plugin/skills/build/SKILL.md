@@ -31,7 +31,7 @@ Paths are on https://docs.callsidetrading.com.
 | Sessions, reference prices and holds                            | /trading/execution/         |
 | Connecting an assistant to an account over MCP                  | /assistants/connect/        |
 
-The repository's `examples/` folder has a runnable offline example for each adapter, and its `API.md` lists every endpoint and error code.
+The repository's `examples/` folder has a runnable offline example for each adapter, and its `API.md` documents endpoints and common error codes.
 
 ## Scaffold an integration
 

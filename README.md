@@ -64,8 +64,8 @@ the example.
 ## Claude Code
 
 This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that
-writes code against this SDK and the REST API, guided by the current handbook. It holds no key and cannot place
-orders.
+writes code against this SDK and the REST API, guided by the current handbook. It holds no key, includes no
+trading tools and instructs Claude to run only public market reads.
 
 ```
 /plugin marketplace add callsidetrading/sdk

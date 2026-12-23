@@ -2,7 +2,7 @@
   "name": "callside",
   "displayName": "Callside",
   "version": "0.1.0",
-  "description": "Write code against the Callside TypeScript SDK and REST API, guided by the current handbook. Read-only: it holds no key and cannot place orders.",
+  "description": "Write code against the Callside TypeScript SDK and REST API, guided by the current handbook. It holds no key, includes no trading tools and instructs Claude to run only public market reads.",
   "author": {
     "name": "Callside",
     "url": "https://callsidetrading.com"
