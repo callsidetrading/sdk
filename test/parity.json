@@ -1,0 +1,366 @@
+{
+  "now": "2026-01-05T15:01:30.900Z",
+  "tools": [
+    {
+      "name": "listTokens",
+      "description": "List tokens on Callside with prices in USD per share, the market session and any hold code. A null price means unavailable. A token can be on hold in any session. Results do not show whether a person is eligible to trade.",
+      "input": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 .&'-]{0,39}$",
+            "description": "Company name or symbol to search for"
+          },
+          "includeUntradable": {
+            "type": "boolean",
+            "description": "Also list tokens that cannot be traded on Callside"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Maximum tokens to return. Defaults to 20"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "getToken",
+      "description": "Get one Callside token by symbol, with its hold code, issuer pauses and reference prices in USD per share. chainlinkAgeSeconds is the age of the Chainlink price only, and null means unknown. Results do not show whether a person is eligible to trade.",
+      "input": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,12}(?:[.-][A-Za-z0-9]{1,4})?$",
+            "description": "Token symbol exactly as listed, such as NVDA"
+          }
+        },
+        "required": ["symbol"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "answers": {
+    "/v1/tokens": {
+      "status": 200,
+      "body": {
+        "market": {
+          "at": "2026-01-05T15:01:30.000Z",
+          "session": "regular",
+          "holiday": false,
+          "next": { "session": "regular", "at": "2026-01-06T14:30:00.000Z" },
+          "explorer": null
+        },
+        "tokens": [
+          {
+            "symbol": "DEMO",
+            "name": "Demo Company",
+            "address": "0x0000000000000000000000000000000000000001",
+            "logoUrl": null,
+            "tradable": true,
+            "price": 100,
+            "change24h": 0.01,
+            "hold": null,
+            "multiplier": 1,
+            "roundTheClock": false,
+            "isin": null,
+            "session": "regular",
+            "reference": {
+              "price": 100,
+              "source": "chainlink",
+              "chainlink": 100,
+              "chainlinkAt": "2026-01-05T15:00:00.000Z",
+              "robinhood": 101,
+              "pools": 99,
+              "bandBps": 100
+            },
+            "issuer": { "paused": false, "oraclePaused": false },
+            "nextMultiplier": null,
+            "pools": [],
+            "corporateActions": []
+          },
+          {
+            "symbol": "NEXT",
+            "name": "Demo Company",
+            "address": "0x0000000000000000000000000000000000000001",
+            "logoUrl": null,
+            "tradable": true,
+            "price": 100,
+            "change24h": 0.01,
+            "hold": { "code": "no_reference", "message": "freeform hold text" },
+            "multiplier": 1,
+            "roundTheClock": false,
+            "isin": null,
+            "session": "regular",
+            "reference": {
+              "price": 100,
+              "source": "chainlink",
+              "chainlink": 100,
+              "chainlinkAt": "2026-01-05T15:00:00.000Z",
+              "robinhood": 101,
+              "pools": 99,
+              "bandBps": 100
+            },
+            "issuer": { "paused": false, "oraclePaused": false },
+            "nextMultiplier": null,
+            "pools": [],
+            "corporateActions": []
+          }
+        ]
+      }
+    },
+    "/v1/tokens/DEMO": {
+      "status": 200,
+      "body": {
+        "symbol": "DEMO",
+        "name": "Demo Company",
+        "address": "0x0000000000000000000000000000000000000001",
+        "logoUrl": null,
+        "tradable": false,
+        "price": null,
+        "change24h": 0.01,
+        "hold": { "code": "no_reference", "message": "freeform hold text" },
+        "multiplier": 1,
+        "roundTheClock": false,
+        "isin": null,
+        "session": "regular",
+        "reference": {
+          "price": 100,
+          "source": "chainlink",
+          "chainlink": 100,
+          "chainlinkAt": "2026-01-05T15:00:00.000Z",
+          "robinhood": 101,
+          "pools": 99,
+          "bandBps": 100
+        },
+        "issuer": { "paused": false, "oraclePaused": false },
+        "nextMultiplier": null,
+        "pools": [],
+        "corporateActions": []
+      }
+    },
+    "/v1/tokens/BRK.B": {
+      "status": 200,
+      "body": {
+        "symbol": "BRK.B",
+        "name": "Demo Company",
+        "address": "0x0000000000000000000000000000000000000001",
+        "logoUrl": null,
+        "tradable": true,
+        "price": 100,
+        "change24h": 0.01,
+        "hold": null,
+        "multiplier": 1,
+        "roundTheClock": false,
+        "isin": null,
+        "session": "regular",
+        "reference": {
+          "price": 100,
+          "source": "chainlink",
+          "chainlink": 100,
+          "chainlinkAt": "2026-01-05T15:02:00.000Z",
+          "robinhood": 101,
+          "pools": 99,
+          "bandBps": 100
+        },
+        "issuer": { "paused": false, "oraclePaused": false },
+        "nextMultiplier": null,
+        "pools": [],
+        "corporateActions": []
+      }
+    },
+    "/v1/tokens/NOPE": {
+      "status": 404,
+      "body": { "error": { "code": "unknown_token", "message": "There is no Robinhood stock token called \"NOPE\"." } }
+    }
+  },
+  "cases": [
+    {
+      "tool": "listTokens",
+      "input": {},
+      "reads": ["/v1/tokens"],
+      "result": {
+        "ok": true,
+        "market": {
+          "at": "2026-01-05T15:01:30.000Z",
+          "session": "regular",
+          "holiday": false,
+          "next": { "session": "regular", "at": "2026-01-06T14:30:00.000Z" }
+        },
+        "tokens": [
+          {
+            "symbol": "DEMO",
+            "name": "Demo Company",
+            "tradable": true,
+            "price": 100,
+            "change24h": 0.01,
+            "holdCode": null,
+            "roundTheClock": false
+          },
+          {
+            "symbol": "NEXT",
+            "name": "Demo Company",
+            "tradable": true,
+            "price": 100,
+            "change24h": 0.01,
+            "holdCode": "no_reference",
+            "roundTheClock": false
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    },
+    {
+      "tool": "listTokens",
+      "input": { "query": "Demo & Co's", "includeUntradable": true, "limit": 1 },
+      "reads": ["/v1/tokens?query=Demo+%26+Co%27s&all=true"],
+      "result": {
+        "ok": true,
+        "market": {
+          "at": "2026-01-05T15:01:30.000Z",
+          "session": "regular",
+          "holiday": false,
+          "next": { "session": "regular", "at": "2026-01-06T14:30:00.000Z" }
+        },
+        "tokens": [
+          {
+            "symbol": "DEMO",
+            "name": "Demo Company",
+            "tradable": true,
+            "price": 100,
+            "change24h": 0.01,
+            "holdCode": null,
+            "roundTheClock": false
+          }
+        ],
+        "total": 2,
+        "truncated": true
+      }
+    },
+    {
+      "tool": "listTokens",
+      "input": { "includeUntradable": false, "limit": 2.0 },
+      "reads": ["/v1/tokens"],
+      "result": {
+        "ok": true,
+        "market": {
+          "at": "2026-01-05T15:01:30.000Z",
+          "session": "regular",
+          "holiday": false,
+          "next": { "session": "regular", "at": "2026-01-06T14:30:00.000Z" }
+        },
+        "tokens": [
+          {
+            "symbol": "DEMO",
+            "name": "Demo Company",
+            "tradable": true,
+            "price": 100,
+            "change24h": 0.01,
+            "holdCode": null,
+            "roundTheClock": false
+          },
+          {
+            "symbol": "NEXT",
+            "name": "Demo Company",
+            "tradable": true,
+            "price": 100,
+            "change24h": 0.01,
+            "holdCode": "no_reference",
+            "roundTheClock": false
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    },
+    {
+      "tool": "getToken",
+      "input": { "symbol": "DEMO" },
+      "reads": ["/v1/tokens/DEMO"],
+      "result": {
+        "ok": true,
+        "token": {
+          "symbol": "DEMO",
+          "name": "Demo Company",
+          "tradable": false,
+          "price": null,
+          "change24h": 0.01,
+          "holdCode": "no_reference",
+          "roundTheClock": false,
+          "session": "regular",
+          "multiplier": 1,
+          "nextMultiplier": null,
+          "issuer": { "paused": false, "oraclePaused": false },
+          "reference": {
+            "price": 100,
+            "source": "chainlink",
+            "chainlink": 100,
+            "chainlinkAt": "2026-01-05T15:00:00.000Z",
+            "chainlinkAgeSeconds": 90,
+            "robinhood": 101,
+            "pools": 99,
+            "bandBps": 100
+          }
+        },
+        "checkedAt": "2026-01-05T15:01:30.900Z"
+      }
+    },
+    {
+      "tool": "getToken",
+      "input": { "symbol": "BRK.B" },
+      "reads": ["/v1/tokens/BRK.B"],
+      "result": {
+        "ok": true,
+        "token": {
+          "symbol": "BRK.B",
+          "name": "Demo Company",
+          "tradable": true,
+          "price": 100,
+          "change24h": 0.01,
+          "holdCode": null,
+          "roundTheClock": false,
+          "session": "regular",
+          "multiplier": 1,
+          "nextMultiplier": null,
+          "issuer": { "paused": false, "oraclePaused": false },
+          "reference": {
+            "price": 100,
+            "source": "chainlink",
+            "chainlink": 100,
+            "chainlinkAt": "2026-01-05T15:02:00.000Z",
+            "chainlinkAgeSeconds": null,
+            "robinhood": 101,
+            "pools": 99,
+            "bandBps": 100
+          }
+        },
+        "checkedAt": "2026-01-05T15:01:30.900Z"
+      }
+    },
+    {
+      "tool": "getToken",
+      "input": { "symbol": "NOPE" },
+      "reads": ["/v1/tokens/NOPE"],
+      "result": { "ok": false, "error": { "code": "read_failed", "message": "Callside data could not be read." } }
+    }
+  ],
+  "refused": [
+    { "tool": "getToken", "input": {} },
+    { "tool": "getToken", "input": { "symbol": "../account" } },
+    { "tool": "getToken", "input": { "symbol": "NVDA\n" } },
+    { "tool": "getToken", "input": { "symbol": 7 } },
+    { "tool": "getToken", "input": { "symbol": null } },
+    { "tool": "getToken", "input": { "symbol": "AAPL", "key": "x" } },
+    { "tool": "listTokens", "input": { "url": "x" } },
+    { "tool": "listTokens", "input": { "query": "https://example.com" } },
+    { "tool": "listTokens", "input": { "includeUntradable": "true" } },
+    { "tool": "listTokens", "input": { "limit": 0 } },
+    { "tool": "listTokens", "input": { "limit": 1.5 } },
+    { "tool": "listTokens", "input": { "limit": 51 } },
+    { "tool": "listTokens", "input": { "limit": "5" } },
+    { "tool": "listTokens", "input": { "limit": true } }
+  ]
+}

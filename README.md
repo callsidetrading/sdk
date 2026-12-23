@@ -71,6 +71,12 @@ See the [setup, unpaid preview and recovery guide](examples/openrouter.md) and t
 [market reader example](examples/openrouter.ts). Build from this checkout. The earlier installation pin predates
 this entry point.
 
+## CrewAI
+
+The [Python SDK](python/README.md) gives CrewAI agents the same tools as `list_tokens` and `get_token`, through its
+`crewai` extra. A shared test file, [test/parity.json](test/parity.json), holds them to the same answers as the
+TypeScript tools. See [CrewAI tools](python/README.md#crewai-tools).
+
 ## Claude Code
 
 This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that

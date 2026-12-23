@@ -1,6 +1,11 @@
+import sys
+
 import pytest
 
 from callside import _core
+
+# CrewAI installs only on Python 3.10 to 3.13.
+collect_ignore = ["test_crewai.py"] if sys.version_info >= (3, 14) else []
 
 
 @pytest.fixture(autouse=True)
