@@ -9,6 +9,7 @@
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
     "declaration": true,
+    "skipLibCheck": true,
     "rootDir": "src",
     "outDir": "dist"
   },

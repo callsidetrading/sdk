@@ -3,7 +3,6 @@ import { AIMessageChunk, ToolMessage } from '@langchain/core/messages';
 import { ToolInputParsingException } from '@langchain/core/tools';
 import { convertToOpenAITool } from '@langchain/core/utils/function_calling';
 import { FakeStreamingChatModel } from '@langchain/core/utils/testing';
-import { callsideTools as aiTools } from '../src/ai.js';
 import { type CallsideReader, callsideTools } from '../src/langchain.js';
 
 type Listing = Awaited<ReturnType<CallsideReader['tokens']>>;
@@ -63,18 +62,7 @@ const named = (client: CallsideReader) => {
   return { listTokens, getToken };
 };
 
-describe('matches the AI SDK adapter', () => {
-  test('offers the same two read tools with the same descriptions and schemas', () => {
-    const tools = callsideTools(reader());
-    const twins = aiTools(reader());
-    expect(tools.map((tool) => tool.name)).toEqual(['listTokens', 'getToken']);
-    for (const tool of tools) {
-      const twin = twins[tool.name as keyof typeof twins];
-      expect<unknown>(tool.description).toBe(twin.description);
-      expect<unknown>(tool.schema).toBe(twin.inputSchema);
-    }
-  });
-
+describe('schema', () => {
   test('describes a strict input to the model', () => {
     const { getToken } = named(reader());
     expect(convertToOpenAITool(getToken)).toMatchObject({

@@ -50,6 +50,17 @@ JSON result. Invoking a tool directly with arguments returns the result object. 
 [offline example](examples/langchain.ts) shows both. Run it with `bun examples/langchain.ts`. The adapter was tested
 with `@langchain/core@1.5.5` and `zod@4.6.7`. Use the checkout containing the example.
 
+## OpenAI Agents SDK
+
+The optional `@callside/sdk/openai-agents` entry point gives the OpenAI Agents SDK for TypeScript the same
+`listTokens` and `getToken` tools. Add `callsideTools(callside)` to an `Agent`'s `tools`, and the runner calls them
+when the model asks. They are strict function tools, so the model sends `null` for any `listTokens` field it leaves
+out. Arguments that fail the shared checks never reach Callside, and the model gets the SDK's generic tool error
+instead. The [offline example](examples/openai-agents.ts) runs an agent against the SDK's `ScriptedModel`, so it
+needs no model provider or network. Run it with `bun examples/openai-agents.ts`. The adapter was tested with
+`@openai/agents@0.23.2` and `zod@4.6.7`, and the Agents SDK needs Node.js 22 or later. Use the checkout containing
+the example.
+
 ## Paper competition
 
 Check the [paper competition](https://callsidetrading.com/competition/) for entry dates and rules.
