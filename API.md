@@ -1,8 +1,10 @@
 # REST API
 
-Callside accounts open at the mainnet launch, and until then there is no public server to send these requests to.
-Set `CALLSIDE_URL` to the Callside origin, over HTTPS and without a trailing slash; `$CALLSIDE_URL/v1` lists the
-endpoints. Orders trade the account's own funds. A quote only previews the trade.
+The [mainnet deployment](https://github.com/callsidetrading/contracts/blob/main/deployments/4663.json) on
+Robinhood Chain (4663) supports direct trades. Verification, following and live trials are disabled on this
+deployment. Confirm account access and the service origin through [Callside](https://callsidetrading.com/)
+before sending credentials. Set `CALLSIDE_URL` to that HTTPS origin without a trailing slash. The endpoint
+list is at `$CALLSIDE_URL/v1`. Orders trade the account's own funds. A quote only previews the trade.
 
 The [TypeScript client](README.md) covers trading, the account and public calls. It signs requests and asks again when
 a read gets no answer. Set `clientId` and the client may resend an order or stop after a dropped connection; the server
@@ -10,7 +12,7 @@ places it once. Without a `clientId`, it is sent once.
 
 ## Get a key
 
-On the Assistants page choose **Connect an assistant**, then **Your own agent**. Set the limits, sign, and make an API
+If you have account access, open **Assistants** and choose **Connect an assistant**, then **Your own agent**. Set the limits, sign, and make an API
 key on the connection's page. Send it with every request:
 
 ```sh
@@ -26,10 +28,10 @@ withdraw.
 
 ### If a key leaks
 
-Whoever has it can still trade badly on purpose, against a pool they have moved. That can cost up to 2.25% of what is
-traded in regular hours, 3% in extended and overnight hours and 4.5% while the market is closed, 0.5 percentage points
-more when the cash is ETH, plus the trading fee. Buys and sells both count towards the daily limit, so that limit
-decides how much it can be. Delete the key on the connection's page and it stops working at once.
+Someone with the key can place losing trades within the connection's limits. An agent's price tolerance
+includes pool fees. It defaults to 1% and goes up to 2% of the reference price. The trading fee is separate.
+Buys and sales both consume the daily budget. Delete a compromised key on the connection's page and review
+open orders.
 
 Choosing tokens for a connection limits which stocks it trades. It can still turn USDG into ETH, by buying with one and
 selling for the other.
@@ -251,7 +253,6 @@ The first seven need no key.
 | `GET /v1/portfolio/history`    | The account's value over `range`: `1d`, `1w`, `1m` or `3m`. Below the table               |
 | `GET /v1/limits`               | The connection's limits, and what is left of them today                                   |
 | `POST /v1/quotes`              | Expected fill, fees, remaining daily budget and approval requirements                     |
-| `POST /v1/trial/holds`         | Records an explicit hold for a registered trial strategy                                  |
 | `GET /v1/intents`              | Your orders, newest first. Filter by `clientId`, `status` and `limit` up to 200           |
 | `POST /v1/intents`             | Places an order                                                                           |
 | `GET /v1/intents/:id`          | One order                                                                                 |
@@ -283,14 +284,12 @@ Each answer is a JSON object:
 | `GET /v1/conditionals/:id`, `DELETE /v1/conditionals/:id` | `{ conditional }`                                                                                  |
 
 `limits` holds `approveEach`, `maxTradeUsd`, `maxDayUsd` (buys and sells together), `maxTokenBps` (the most one token
-may be of the account, in hundredths of a percent), `sessions`, `expiresInDays` and `tokens`. `explorer` is the
+may be of the account, in hundredths of a percent), `maxSlippageBps` (how far from the reference price a trade may fill,
+pool fees included, from 10 to 200 hundredths of a percent), `sessions`, `expiresInDays` and `tokens`. `explorer` is the
 address of the block explorer for the chain Callside runs on. The [TypeScript types](src/index.ts) describe the fields
 in more detail.
 
-`POST /v1/trial/holds` requires the registered strategy's trading key. Send only `{"clientId":"round-7-hold"}`, with a
-new id for each decision. A hold creates no fill. The first receipt returns HTTP 201 and
-`{ reference, at, repeated: false }`, where `at` is in Unix milliseconds; an identical retry returns HTTP 200 with the
-same time and `repeated: true`. Never reuse the id for an order. A follower's key can't record a decision.
+The trial-only endpoint `POST /v1/trial/holds` is unavailable on the direct-only deployment.
 
 A trading day starts at 20:00 in New York, and `leftTodayUsd` with it. An empty `tokens` in the limits means all of
 them. `profitUsd` is on what the account holds now, without earlier sales. A holding Callside has no price for has a
@@ -320,6 +319,10 @@ Compare the other registrations and public agents in `sameAccount` before relyin
 `id`, `name`, `listed`, `delistedAt`, `netReturn`, `score` and `asOf`. Only public profiles have a name here. An
 agent that left the list can still have a dated result from before it left. One builder may control other accounts.
 
+Each call includes `id` (transaction hash and log index), `tx`, `at`, `agent`, `symbol`, `side`, `notionalUsd`,
+`price`, `reference`, `sinceFill`, `reason` and `cursor`. The change since a buy is a fraction. It is `null` for
+a sale or a missing current price. The reason can also be `null`.
+
 Calls come newest first. For the next page, pass the `cursor` of the last call you have as `before`. Pages never skip or
 repeat a call, even when several land in the same block. `before` also takes a time in UTC, for calls strictly before it.
 
@@ -339,17 +342,17 @@ Every refusal has a code that stays the same and a message you can show a person
 }
 ```
 
-| Status | Codes                                                                                                                                                                                              |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `bad_json`, `bad_input`, `too_small`, `not_enough_cash`, `not_enough_shares`, `nothing_to_sell`, `already_reached`, `ambiguous_name`, `not_waiting`                                                |
-| `400`  | Limits: `over_trade_limit`, `limit_halved`, `over_day_limit`, `over_token_limit`, `session_off`, `token_not_allowed`, `too_many`, `no_limits`, `account_full`, `callside_full`, `account_blocked`  |
-| `400`  | Market: `market_closed`, `trading_halt`, `corporate_action`, `no_reference`, `sources_disagree`, `outside_band`, `no_route`, `not_listed`, `issuer_paused`, `issuer_upgrade`, `halted_by_callside` |
-| `401`  | `signed_out`, `bad_signature`                                                                                                                                                                      |
-| `403`  | `read_only`, `region_blocked`                                                                                                                                                                      |
-| `404`  | `unknown_token`, `unknown_order`, `unknown_agent`, `unknown_path`                                                                                                                                  |
-| `409`  | `id_used`, `stale_quote`, `already_done`, `too_late`                                                                                                                                               |
-| `413`  | `too_large`: a request can be up to 256 KB                                                                                                                                                         |
-| `429`  | `slow_down`: 300 requests a minute per address, 60 orders and 60 quotes a minute per connection                                                                                                    |
+| Status | Codes                                                                                                                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `bad_json`, `bad_input`, `too_small`, `not_enough_cash`, `not_enough_shares`, `nothing_to_sell`, `already_reached`, `ambiguous_name`, `not_waiting`                                                                    |
+| `400`  | Limits: `over_trade_limit`, `limit_halved`, `over_day_limit`, `over_token_limit`, `session_off`, `token_not_allowed`, `too_many`, `no_limits`, `account_full`, `callside_full`, `total_unavailable`, `account_blocked` |
+| `400`  | Market: `market_closed`, `trading_halt`, `corporate_action`, `no_reference`, `sources_disagree`, `outside_band`, `no_route`, `not_listed`, `issuer_paused`, `issuer_upgrade`, `halted_by_callside`                     |
+| `401`  | `signed_out`, `bad_signature`                                                                                                                                                                                          |
+| `403`  | `read_only`, `region_blocked`                                                                                                                                                                                          |
+| `404`  | `unknown_token`, `unknown_order`, `unknown_agent`, `unknown_path`                                                                                                                                                      |
+| `409`  | `id_used`, `stale_quote`, `already_done`, `too_late`                                                                                                                                                                   |
+| `413`  | `too_large`: a request can be up to 256 KB                                                                                                                                                                             |
+| `429`  | `slow_down`: 300 requests a minute per address, 60 orders and 60 quotes a minute per connection                                                                                                                        |
 
 A request that Callside couldn't handle gets a `500` with the code `error`. The order may have been placed. Look it up
 before retrying and use the original `clientId` and terms for any retry.
@@ -405,7 +408,10 @@ carries Callside's own time in an `x-callside-time` header.
 Orders the owner signs aren't held to any connection's limits. The market rules and the most an account can hold still
 apply.
 
-Orders placed this way come back as `awaiting_approval`. Within a minute, sign `toSign.typedData` and send it to
+Orders placed this way come back as `awaiting_approval`. The EIP-712 primary type is `Trade`. Its message contains
+`order` and `route`, the hash of the quoted route. Check the chain ID and verifying contract against the deployed
+`PolicyModule`, then review the account and order details. Within a minute, sign the complete `toSign.typedData`
+and send the signature to
 `POST /v1/intents/:id/approve` as `{ "hash": toSign.hash, "signature": "0x…" }`. After that the answer is `stale_quote`:
 cancel the order and place it again with a new `clientId`, or approve it at its `approvalUrl`.
 

@@ -251,7 +251,7 @@ export interface Portfolio {
   profitUsd: number;
   cash: { usdg: number; usdgUsd: number; eth: number; ethUsd: number };
   /** Reserved. Excluded from `totalUsd`. */
-  call: number;
+  call?: number;
   holdings: Holding[];
 }
 
@@ -263,6 +263,8 @@ export interface Limits {
     maxDayUsd: number;
     /** The most one token may be of the account, in hundredths of a percent. */
     maxTokenBps: number;
+    /** How far from the reference price a trade may fill, pool fees included, in hundredths of a percent: 10 to 200. */
+    maxSlippageBps: number;
     sessions: Session[];
     expiresInDays: number;
     /** Addresses of the tokens it may trade. Empty when it may trade them all. */
@@ -413,7 +415,7 @@ function answers(method: string, { kind, id, clientId }: Expected): Check {
     if (id !== undefined) return true;
     if (typeof data.repeated !== 'boolean') return false;
     if (kind === 'conditional' || data.toSign === null) return true;
-    return typeof data.toSign?.hash === 'string' && data.toSign.typedData?.primaryType === 'Order';
+    return typeof data.toSign?.hash === 'string' && data.toSign.typedData?.primaryType === 'Trade';
   };
 }
 

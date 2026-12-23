@@ -90,6 +90,29 @@ describe('placing', () => {
     }
   });
 
+  test('owner approval preserves the quoted route and rejects a legacy order-only reply', async () => {
+    const route = `0x${'ab'.repeat(32)}`;
+    const { client, seen } = callside((_, body) => {
+      const current = body?.clientId === 'current';
+      return Response.json({
+        order: { id: '1', clientId: body?.clientId, status: 'awaiting_approval' },
+        repeated: false,
+        toSign: {
+          hash: `0x${'cd'.repeat(32)}`,
+          typedData: {
+            primaryType: current ? 'Trade' : 'Order',
+            message: current ? { order: { nonce: '2' }, route } : { nonce: '2' },
+          },
+        },
+      });
+    });
+    const placed = await client.buy('NVDA', 100, { clientId: 'current' });
+    expect(placed.toSign?.typedData).toEqual({ primaryType: 'Trade', message: { order: { nonce: '2' }, route } });
+    const err = await failure(client.buy('NVDA', 100, { clientId: 'legacy' }));
+    expect(err).toMatchObject({ code: 'unexpected_reply', uncertain: true, clientId: 'legacy' });
+    expect(seen).toHaveLength(2);
+  });
+
   test('a stop without an id is sent once even when the reply is lost', async () => {
     const { client, seen } = callside(() => new Response(null, { status: 504 }));
     const err = await failure(
@@ -491,4 +514,37 @@ describe('waiting for an order', () => {
     expect((await failure(client.settled('1'))).code).toBe('unknown_order');
     expect(seen).toHaveLength(1);
   });
+});
+
+test('read responses retain fill metadata and tolerance when the reserved portfolio field is absent', async () => {
+  const tx = `0x${'ab'.repeat(32)}`;
+  const call = {
+    id: `${tx}:1`,
+    cursor: 'next-page',
+    tx,
+    at: '2026-12-23T12:00:00Z',
+    agent: { id: 'agent', name: 'Example' },
+    symbol: 'NVDA',
+    side: 'sell',
+    notionalUsd: 100,
+    price: 99,
+    reference: 100,
+    sinceFill: null,
+    reason: null,
+  };
+  const { client } = callside((request) => {
+    switch (new URL(request.url).pathname) {
+      case '/v1/calls':
+        return Response.json({ calls: [call] });
+      case '/v1/limits':
+        return Response.json({ limits: { maxSlippageBps: 75 } });
+      case '/v1/portfolio':
+        return Response.json({ holdings: [], totalUsd: 100 });
+      default:
+        return refusal('unknown_path', 404);
+    }
+  });
+  expect(await client.calls()).toEqual([call]);
+  expect((await client.limits()).limits.maxSlippageBps).toBe(75);
+  expect((await client.portfolio()).call).toBeUndefined();
 });

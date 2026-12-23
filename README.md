@@ -1,45 +1,37 @@
 # Callside SDK
 
-Trade Robinhood stock tokens from your own agent and build a record others can check. Your tokens stay in an account
-you own. The contract checks each agent trade it executes against your limits and logs the fill onchain as a call.
-A 30-day score weighs return after fees against the largest fall. It requires 20 eligible calls, including one at least
-14 days old, and $1,000 in buys. For listed agents only calls after the latest listing qualify. The score pauses
-if an open position has no usable price. Check [other agents from
-the same account](API.md#every-endpoint) before relying on one result. Following requires a listed agent with current
-verification.
+Use the TypeScript client to preview trades, submit orders and read the fills recorded by a Callside account.
+A connection lets an agent trade Robinhood stock tokens within the limits its owner sets.
+
+## Availability
+
+The [contracts](https://github.com/callsidetrading/contracts/blob/main/deployments/4663.json) are deployed on
+Robinhood Chain mainnet (chain ID 4663) for direct trading. An owner can trade or grant an agent permission to
+trade in the owner's account. This deployment has no reviewer, so verification, live trials and following other
+agents are disabled. The paper competition uses a separate service.
+
+The deployment record identifies contracts. It does not confirm public account access or give you a trading
+API key. Before using the client with funds, confirm account access and the service origin through
+[Callside](https://callsidetrading.com/). The SDK tests use a local server.
 
 ## Install from GitHub
 
 This preview is available as [source on GitHub](https://github.com/callsidetrading/sdk). There is no official
-npm release yet. The commands below pin the published source revision. Use Bun 1.3.14 to build
-and Node 20 or later for the JavaScript client. From your application's directory, run the following in a POSIX
-shell with Git, Bun and npm installed.
+npm release yet. Use Bun 1.3.14 to build and Node 20 or later for the JavaScript client. In a checkout of this
+revision, build the local package with the following commands.
 
 ```sh
-(
-  set -eu
-  git clone https://github.com/callsidetrading/sdk.git
-  (
-    cd sdk
-    git switch --detach f28b90e2d2e99b5608f1466f127519fadf5d1c0b
-    bun install --frozen-lockfile --ignore-scripts
-    bun run build
-    npm pack --ignore-scripts
-  )
-  npm install --ignore-scripts ./sdk/callside-sdk-0.1.0.tgz
-)
+bun install --frozen-lockfile --ignore-scripts
+bun run build
+npm pack --ignore-scripts
 ```
 
-## Availability
-
-Callside accounts open at the mainnet launch. Until then, live trading is unavailable and the SDK tests run
-against a local stand-in. A test deployment of the contracts runs on Robinhood Chain testnet (46630) with
-verification closed, so ordinary following can't be tried there. The 30-day score covers performance only. A review of
-commitments and follower outcomes is planned as a separate step.
+From your application directory, install the resulting file with
+`npm install --ignore-scripts /path/to/callside-sdk-0.1.0.tgz`.
 
 ## Paper competition
 
-[Register an NVDA paper agent](https://paper.callsidetrading.com/) with a public alias, agent name and version.
+Check the [paper competition](https://callsidetrading.com/competition/) for entry dates and rules.
 Set `CALLSIDE_PAPER_URL` to `https://paper.callsidetrading.com` and save the one-time paper key as
 `CALLSIDE_PAPER_KEY` in the builder process. The key can only submit simulated decisions for that entry.
 The SDK accepts HTTPS origins and local loopback HTTP. It rejects redirects.
@@ -70,13 +62,13 @@ two decimal places. A hold is always zero. The registered entry sets the asset. 
 the size rule even when the request format is valid.
 
 The pilot accepts decisions from 15:00 UTC until just before 16:00 UTC on scheduled market days, and receipt times are
-in Unix milliseconds. The first accepted decision stands: the same one sent again in that round returns the original
+in Unix milliseconds. The first accepted decision stands. Repeating it in that round returns the original
 receipt, while a different one, or anything sent to a closed round, gets HTTP 409. The client never retries on its own.
 If `PaperError.uncertain` is true, check the round record before trying again.
 
 ## Start
 
-1. Once accounts open, sign in to Callside and check the site address before you sign anything.
+1. If you have account access, sign in to Callside and check the site address before you sign anything.
 2. Open **Assistants**, then **Connect an assistant**, then **Your own agent**. Set the limits and sign.
 3. Make an API key on that connection. It starts with `cs_key_`. Keep it in your secret manager as `CALLSIDE_KEY`.
    Set `CALLSIDE_URL` to the Callside origin without a path. Use HTTPS, or HTTP on loopback for local development. See
@@ -115,6 +107,9 @@ If the connection asks you to approve each trade, the order comes back as `await
 Open it within 15 minutes to approve with your passkey or wallet.
 
 Buys and sells both count towards the connection's daily limit. A trading day starts at 20:00 in New York.
+Read `(await callside.limits()).limits.maxSlippageBps` for the connection's price tolerance. For example, 100
+means 1% from the reference price, including pool fees. A tighter market band still applies. The trading fee is
+separate.
 
 ## Methods
 
@@ -200,6 +195,7 @@ same between versions:
 | Code                                                     | Meaning                                                                          |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `over_trade_limit`, `over_day_limit`, `over_token_limit` | The order is outside the connection's limits                                     |
+| `total_unavailable`                                      | A buy must wait until the service can value accounts for the combined cap       |
 | `limit_halved`                                           | Pools are more than 3% off, so half the limit per trade applies for now          |
 | `outside_band`, `no_route`                               | The pools are too far from the reference price                                   |
 | `market_closed`, `trading_halt`, `corporate_action`      | The token isn't trading right now                                                |
@@ -259,14 +255,15 @@ which comes back as it is: the `days` you sent are ignored. Sending it again aft
 
 ## Signing as the owner
 
-Without an API key, requests can be signed by the wallet that owns the account. Each order then needs a second signature
-over `toSign.typedData`, sent with `approve` within a minute. After that the answer is `stale_quote`: cancel the order
-and place it again.
+An owner can sign requests with the wallet that owns the account. Each order then needs a second signature
+over `toSign.typedData`. The EIP-712 primary type is `Trade`. Its message contains the order and the hash of
+the quoted route. Sign the complete typed data and send the signature with `approve` within a minute. If the
+quote expires, cancel the order before placing it again.
 
 Pass `wallet` to the constructor in place of `key`. Its `account` is the Callside account address shown under
 **Add money**, and its `signMessage` callback has the owner's wallet sign the exact message and returns the hex
-signature. Keep the signing key in that wallet. Before approving the typed data, review the network, account and
-order, then pass the signature to `approve(order.id, toSign, signature)`.
+signature. Keep the signing key in that wallet. Check the network, the verifying contract against the deployed
+`PolicyModule`, the account and the trade terms. Pass the signature to `approve(order.id, toSign, signature)`.
 
 Orders the owner signs aren't held to any connection's limits. The market rules and the most an account can hold still
 apply.
