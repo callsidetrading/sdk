@@ -42,6 +42,11 @@
       "bun": "./src/openai-agents.ts",
       "types": "./dist/openai-agents.d.ts",
       "default": "./dist/openai-agents.js"
+    },
+    "./openrouter": {
+      "bun": "./src/openrouter.ts",
+      "types": "./dist/openrouter.d.ts",
+      "default": "./dist/openrouter.js"
     }
   },
   "files": [
@@ -69,13 +74,17 @@
     "@types/json-schema": "7.0.15",
     "@types/node": "26.6.12",
     "ai": "7.1.7",
+    "mppx": "0.23.5",
     "typescript": "7.0.2",
+    "viem": "2.58.13",
     "zod": "4.6.7"
   },
   "peerDependencies": {
     "@langchain/core": "^1.5.5",
     "@openai/agents": "^0.23.2",
     "ai": "^7.1.7",
+    "mppx": "^0.23.5",
+    "viem": "^2.58.13",
     "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
@@ -86,6 +95,12 @@
       "optional": true
     },
     "ai": {
+      "optional": true
+    },
+    "mppx": {
+      "optional": true
+    },
+    "viem": {
       "optional": true
     },
     "zod": {

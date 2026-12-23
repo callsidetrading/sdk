@@ -61,6 +61,16 @@ needs no model provider or network. Run it with `bun examples/openai-agents.ts`.
 `@openai/agents@0.23.2` and `zod@4.6.7`, and the Agents SDK needs Node.js 22 or later. Use the checkout containing
 the example.
 
+## OpenRouter credits
+
+The optional `@callside/sdk/openrouter` client lets an agent host top up its own OpenRouter credits with OUSD or
+USDC.e on Tempo. The host checks the balance and enforces a per-purchase and daily budget. The model gets only
+the public market tools. Billing uses a separate wallet and has no access to the Callside trading account.
+
+See the [setup, unpaid preview and recovery guide](examples/openrouter.md) and the
+[market reader example](examples/openrouter.ts). Build from this checkout. The earlier installation pin predates
+this entry point.
+
 ## Claude Code
 
 This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that
