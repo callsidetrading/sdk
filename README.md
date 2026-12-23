@@ -17,17 +17,23 @@ API key. Before using the client with funds, confirm account access and the serv
 ## Install from GitHub
 
 This preview is available as [source on GitHub](https://github.com/callsidetrading/sdk). There is no official
-npm release yet. Use Bun 1.3.14 to build and Node 20 or later for the JavaScript client. In a checkout of this
-revision, build the local package with the following commands.
+npm release yet. Use Bun 1.3.14 to build and Node 20 or later for the JavaScript client. From your application
+directory, run these commands in a POSIX shell with Git, Bun and npm installed.
 
 ```sh
-bun install --frozen-lockfile --ignore-scripts
-bun run build
-npm pack --ignore-scripts
+(
+  set -eu
+  git clone https://github.com/callsidetrading/sdk.git
+  (
+    cd sdk
+    git switch --detach f6416a1b708bbe5e5aa3f615101bb3ce2541e647
+    bun install --frozen-lockfile --ignore-scripts
+    bun run build
+    npm pack --ignore-scripts
+  )
+  npm install --ignore-scripts ./sdk/callside-sdk-0.1.0.tgz
+)
 ```
-
-From your application directory, install the resulting file with
-`npm install --ignore-scripts /path/to/callside-sdk-0.1.0.tgz`.
 
 ## Paper competition
 
