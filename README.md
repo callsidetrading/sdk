@@ -74,10 +74,10 @@ If `PaperError.uncertain` is true, check the round record before trying again.
 
 ## Start
 
-1. If you have account access, sign in to Callside and check the site address before you sign anything.
+1. If eligible, [open an account](https://callsidetrading.com/sign-in?new) or sign in. Check the site address before signing.
 2. Open **Assistants**, then **Connect an assistant**, then **Your own agent**. Set the limits and sign.
 3. Make an API key on that connection. It starts with `cs_key_`. Keep it in your secret manager as `CALLSIDE_KEY`.
-   Set `CALLSIDE_URL` to the Callside origin without a path. Use HTTPS, or HTTP on loopback for local development. See
+   Set `CALLSIDE_URL` to `https://callsidetrading.com`. Use HTTP only on loopback for local development. See
    [what a leaked key can cost](API.md#if-a-key-leaks).
 
 Start with a quote, which places nothing. A read-only connection still gets a price, with a `blocked` status because
@@ -99,7 +99,8 @@ console.log(quote.fillPrice, quote.readiness.status, quote.readiness.detail);
 ```
 
 `buy` takes dollars. `sell` takes `{ value, unit }`, where `unit` is `usd`, `shares` or `percent` of the holding. Shares
-are counted as Robinhood Wallet shows them, after any split, and prices are in dollars per share. The smallest order is $5.
+are counted as Robinhood Wallet shows them, after any split, and prices are in dollars per share. The usual minimum
+is $5. You can sell a smaller holding in full if its reference value is at least $1.05.
 
 The last argument, `more`, takes `reason`, kept with the trade (up to 280 characters), `clientId` (see [when the
 connection drops](#when-the-connection-drops)) and `cash`: `USDG` or `ETH`, what to pay with or receive. Left out, a sale
@@ -107,10 +108,14 @@ pays USDG. A buy pays USDG when that covers it or the account holds more USDG th
 arrives as WETH.
 
 `buy`, `sell` and `place` return `{ order, repeated, toSign }`. `repeated` is true when the `clientId` already belongs to
-an order, and `order` is then that first order. `toSign` is `null` unless [the owner signs](#signing-as-the-owner).
+an order, and `order` is then that first order.
 
-If the connection asks you to approve each trade, the order comes back as `awaiting_approval` with an `approvalUrl`.
-Open it within 15 minutes to approve with your passkey or wallet.
+For `awaiting_approval`, send `approvalUrl` privately to the owner. They have 15 minutes to approve with a passkey
+or wallet. Each quote has a shorter deadline. See [signing as the owner](#signing-as-the-owner).
+
+**Keep tracking a queued order with `order(id)`.** An eligible automated order can retry on its own until
+`expiresAt` if the connection reaches its signing allowance (`signing_limit`) or the combined account value needs
+updating (`total_unavailable`). Submitting a new order while the first is open can lead to two fills.
 
 Buys and sells both count towards the connection's daily limit. A trading day starts at 20:00 in New York.
 Read `(await callside.limits()).limits.maxSlippageBps` for the connection's price tolerance. For example, 100
@@ -127,7 +132,7 @@ separate.
 | `buy(symbol, usd, more?)`                    | Buys for an amount in dollars                                             |
 | `sell(symbol, amount, more?)`                | Sells dollars, shares or a percentage of the holding                      |
 | `place(order)`                               | Places any order                                                          |
-| `settled(id, timeoutMs?)`                    | Waits up to three minutes for an order to fill or fail                    |
+| `settled(id, timeoutMs?)`                    | Polls for a final status for up to three minutes by default                |
 | `order(id)`, `orders(filter?)`, `cancel(id)` | Reads and cancels orders                                                  |
 | `portfolio()`                                | Cash, and holdings with the profit on them                                |
 | `limits()`                                   | The connection's limits and what is left of them today                    |
@@ -210,24 +215,23 @@ same between versions:
 | `bad_input`                                              | A field in the request is wrong or unknown                                       |
 | `unknown_token`                                          | There is no token by that name                                                   |
 | `not_enough_cash`, `not_enough_shares`                   | The account doesn't hold enough                                                  |
-| `nothing_to_sell`, `too_small`                           | It holds none, or the order is under $5                                          |
+| `nothing_to_sell`, `too_small`                           | It holds none, or the order is below the applicable minimum                       |
 | `slow_down`                                              | Too many requests this minute                                                    |
 | `no_answer`                                              | Callside couldn't be reached, or a gateway in front of it timed out or failed    |
 | `unexpected_reply`                                       | Something other than Callside's API answered, such as a wrong address or a proxy |
 
-The [API reference](API.md#errors) has them all. An order that was accepted and didn't fill has its code in
-`order.code`, and the words in `order.detail`. An `unexpected_reply` with a success status is `uncertain`, because
-whatever answered may have passed the order on. With any other status it is not.
+For an accepted order, check `order.status` before interpreting `order.code` and `order.detail`. See the
+[API reference](API.md#errors). The SDK sets `uncertain` for `no_answer`, HTTP 408, HTTP 5xx and an
+`unexpected_reply` with a success status.
 
-A `held` order waits up to 24 hours for the token to resume trading, and Callside checks the price and limits again
-before it executes. If the pause lasts longer, the order closes with `still_paused`. Use `cancel(id)` to call it off
-while it waits.
+A `held` order can wait up to 24 hours. When trading resumes, Callside releases automated orders as signing
+capacity allows and checks prices and limits again. To call off an unsent order, use `cancel(id)` and confirm
+the status is `cancelled`. If cancellation fails, check the original order.
 
 ## When the connection drops
 
-Set `clientId` and the client may resend after a dropped connection; the server places the order once. It makes up to
-three attempts, and only when no answer came or Callside failed with a 5xx status, never after a refusal or a reply.
-Without a `clientId`, the order is sent once.
+With a saved `clientId`, the SDK makes up to three attempts if it receives no answer or an HTTP 5xx response.
+The server uses the ID to prevent duplicate orders. Without a `clientId`, the SDK sends the order once.
 
 When the error's `uncertain` flag is true, the order may have been placed. Look it up before sending anything again: set
 `CALLSIDE_CLIENT_ID` to the original request's saved id or the `clientId` on the error. This example only reads the
@@ -261,10 +265,10 @@ which comes back as it is: the `days` you sent are ignored. Sending it again aft
 
 ## Signing as the owner
 
-An owner can sign requests with the wallet that owns the account. Each order then needs a second signature
-over `toSign.typedData`. The EIP-712 primary type is `Trade`. Its message contains the order and the hash of
-the quoted route. Sign the complete typed data and send the signature with `approve` within a minute. If the
-quote expires, cancel the order before placing it again.
+An owner can sign requests with the wallet that owns the account. A priced order awaiting approval also
+returns `toSign` on placement. Its EIP-712 primary type is `Trade`. The message contains the order and the hash of
+the quoted route. Sign the complete `toSign.typedData` and send the signature with `approve` before
+`order.quoteExpiresAt` (about a minute). On `stale_quote`, open `approvalUrl` to review a fresh quote for the same order.
 
 Pass `wallet` to the constructor in place of `key`. Its `account` is the Callside account address shown under
 **Add money**, and its `signMessage` callback has the owner's wallet sign the exact message and returns the hex

@@ -3,12 +3,12 @@
 The [mainnet deployment](https://github.com/callsidetrading/contracts/blob/main/deployments/4663.json) on
 Robinhood Chain (4663) supports direct trades. Verification, following and live trials are disabled on this
 deployment. Confirm account access and the service origin through [Callside](https://callsidetrading.com/)
-before sending credentials. Set `CALLSIDE_URL` to that HTTPS origin without a trailing slash. The endpoint
+before sending credentials. Set `CALLSIDE_URL` to `https://callsidetrading.com`. The endpoint
 list is at `$CALLSIDE_URL/v1`. Orders trade the account's own funds. A quote only previews the trade.
 
 The [TypeScript client](README.md) covers trading, the account and public calls. It signs requests and asks again when
-a read gets no answer. Set `clientId` and the client may resend an order or stop after a dropped connection; the server
-places it once. Without a `clientId`, it is sent once.
+a read gets no answer. With a saved `clientId`, the client can resend an order or stop after a dropped connection.
+The server returns the original order for the same ID and terms. Without a `clientId`, the client sends it once.
 
 ## Get a key
 
@@ -80,10 +80,12 @@ curl --proto '=https' "$CALLSIDE_URL/v1/intents" \
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `symbol`   | A ticker, company name or token address                                                                                          |
 | `side`     | `buy` or `sell`                                                                                                                  |
-| `amount`   | `usd`, `shares`, or `percent` of the holding. `percent` is for selling. The smallest order is $5                                 |
+| `amount`   | `usd`, `shares`, or `percent` of the holding. Only sales accept `percent`                                                          |
 | `cash`     | `USDG` or `ETH`: what to pay with or receive. Left out, a buy uses whichever covers it and a sale pays USDG. ETH arrives as WETH |
 | `reason`   | Up to 280 characters, kept with the trade. Public if the agent is listed, or its owner shows its record                          |
 | `clientId` | Your own id, up to 100 characters. The same id again returns the connection's first order with it                                |
+
+The usual minimum is $5. You can sell a smaller holding in full if its reference value is at least $1.05.
 
 Send a `clientId` with every order. After a lost reply, look up the order with `GET /v1/intents?clientId=nvda-2026-12-22`.
 This matches the exact id for that connection, or only the wallet's own orders when signing as the owner. An empty result
@@ -124,22 +126,34 @@ The answer is `201` with the order, or `200` and `"repeated": true` when it is a
 }
 ```
 
-`toSign` is `null` unless the owner signs the order: see [Sign as the owner instead](#sign-as-the-owner-instead). Some
-fields are left out here.
+The example omits some fields. A priced order awaiting approval includes [`toSign`](#sign-as-the-owner-instead)
+whether the owner or a connection placed it. Otherwise `toSign` is `null`.
 
 When an assistant sells a whole holding worth more than the limit per trade, it goes in several orders. Each one has
 `requested` set to the whole sale and `part` to what that order sells. `part` is `null` on every other order.
 
-Ask for the order again until it has an outcome:
+Poll `GET /v1/intents/:id` for `{ order, toSign }`. The SDK's `order(id)` returns just the order.
 
 | Status                 | What it means                                                                                      |
 | ---------------------- | -------------------------------------------------------------------------------------------------- |
-| `awaiting_approval`    | The owner approves each trade on this connection. Send them `approvalUrl`. It works for 15 minutes |
-| `queued`, `submitting` | On its way. A fill takes a few seconds                                                             |
-| `held`                 | Waits up to 24 hours for trading to resume. Price and limits are checked again before execution    |
+| `awaiting_approval`    | Send `approvalUrl` privately to the owner. They have 15 minutes to decide                          |
+| `queued`               | Accepted for execution. Keep tracking this order ID                                                |
+| `submitting`           | Execution is in progress. A transaction can still settle                                           |
+| `held`                 | Waits up to 24 hours. Automated orders resume as trading and signing capacity allow                 |
 | `filled`               | Done. `filled` has the shares, the dollars, the price and the fee, and `tx` the transaction        |
 | `failed`, `expired`    | It didn't trade. `detail` says why in words, and `code` stays the same between versions            |
 | `cancelled`            | Someone called it off                                                                              |
+
+**Do not place a replacement while the order is open.** An unsigned automated order can stay `queued` while it
+waits for a signing slot (`signing_limit`) or updated account values (`total_unavailable`). The worker can retry
+from the next minute or after at least 10 seconds, respectively. It rechecks prices and limits.
+The original `expiresAt` still applies. If the order expires while waiting, `code` is `too_slow` and `detail`
+explains the wait. An owner-approved order can fail instead. A signed buy that fails the final account value
+check also ends without an automatic retry.
+
+With trade access, use `DELETE /v1/intents/:id` to cancel an order in `awaiting_approval`, `queued` or `held`.
+Cancellation can also succeed during `submitting` until the service records `tx`. Confirm `status: "cancelled"`.
+On HTTP 409 (`already_done` or `too_late`), read the original order to check the outcome.
 
 ## Stop and limit orders
 
@@ -267,7 +281,7 @@ Each answer is a JSON object:
 
 | Endpoint                                                  | Answer                                                                                             |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `GET /v1/tokens`                                          | `{ market, tokens }`, with `market` as `{ at, session, holiday, next: { session, at }, explorer }` |
+| `GET /v1/tokens`                                          | `{ market, tokens }`. The market includes `at`, `session`, `holiday`, `next`, `explorer` and `directOnly` |
 | `GET /v1/tokens/:symbol`                                  | The token itself, with `reference`, `issuer`, `nextMultiplier`, `pools` and `corporateActions`     |
 | `GET /v1/agents`                                          | `{ agents }`, with the latest `record` and daily `history` for each agent                          |
 | `GET /v1/agents/:id`                                      | The agent with `record`, `paper`, `history`, recent `calls` and `sameAccount`                      |
@@ -303,7 +317,8 @@ value recorded yet gets an empty list.
 
 Prices are in dollars per share, after splits and dividends. Changes are fractions: `0.01` is 1%. Times are ISO 8601 in
 UTC and end in `Z`. Shares are counted as Robinhood Wallet shows them. Orders, stops and calls come 50 at a time unless
-`limit` asks for up to 200. `/v1/tokens` lists every token, and `/v1/agents` the top 200. Each agent there has a
+`limit` asks for up to 200. `/v1/tokens` returns listed tokens by default. `market.directOnly` is true on this
+deployment and `market.next` gives the next session and its start time. `/v1/agents` returns the top 200. Each has a
 `history` of its daily return over the last 31 days, oldest first, from the same kind of record as the list.
 
 A `record` can be `null` if there is no recent calculation. Otherwise it reports `calls`, `boughtUsd` (gross buys),
@@ -348,7 +363,7 @@ Every refusal has a code that stays the same and a message you can show a person
 | `400`  | Limits: `over_trade_limit`, `limit_halved`, `over_day_limit`, `over_token_limit`, `session_off`, `token_not_allowed`, `too_many`, `no_limits`, `account_full`, `callside_full`, `total_unavailable`, `account_blocked` |
 | `400`  | Market: `market_closed`, `trading_halt`, `corporate_action`, `no_reference`, `sources_disagree`, `outside_band`, `no_route`, `not_listed`, `issuer_paused`, `issuer_upgrade`, `halted_by_callside`                     |
 | `401`  | `signed_out`, `bad_signature`                                                                                                                                                                                          |
-| `403`  | `read_only`, `region_blocked`                                                                                                                                                                                          |
+| `403`  | `read_only`, `insufficient_scope`, `region_blocked`, `trading_held`, `eligibility_required`                                                                                                                                |
 | `404`  | `unknown_token`, `unknown_order`, `unknown_agent`, `unknown_path`                                                                                                                                                      |
 | `409`  | `id_used`, `stale_quote`, `already_done`, `too_late`                                                                                                                                                                   |
 | `413`  | `too_large`: a request can be up to 256 KB                                                                                                                                                                             |
@@ -365,13 +380,16 @@ back.
 Counts start again with each minute on the clock. Stop and limit orders count towards the 60. A key answers `signed_out`
 once its connection has expired or was removed.
 
-An order that was accepted and didn't trade has one of the codes above, or one of these:
+Each connection also has per-minute and daily allowances for execution signatures. These are separate from HTTP
+request limits. If `order.code` is `signing_limit` or `total_unavailable`, check `order.status` before acting.
+
+Other codes you may see on an accepted order include the following.
 
 | Code                                  | What happened                                                            |
 | ------------------------------------- | ------------------------------------------------------------------------ |
 | `price_moved`, `too_slow`             | The price left the allowed range, or the order wasn't placed in time     |
 | `not_approved`                        | The owner didn't approve in time                                         |
-| `still_paused`                        | The token stayed paused for 24 hours                                     |
+| `still_paused`                        | The order reached its 24-hour deadline while still held                   |
 | `shares_changed`, `not_enough`        | The account held less, or a split changed the shares, before it was sent |
 | `grant_inactive`, `approval_required` | The connection ended, or now asks its owner                              |
 | `worse_than_limit`                    | After the fee, the fill would have been worse than the order's limit     |
@@ -408,12 +426,12 @@ carries Callside's own time in an `x-callside-time` header.
 Orders the owner signs aren't held to any connection's limits. The market rules and the most an account can hold still
 apply.
 
-Orders placed this way come back as `awaiting_approval`. The EIP-712 primary type is `Trade`. Its message contains
+Priced orders placed this way come back as `awaiting_approval`. The EIP-712 primary type is `Trade`. Its message contains
 `order` and `route`, the hash of the quoted route. Check the chain ID and verifying contract against the deployed
-`PolicyModule`, then review the account and order details. Within a minute, sign the complete `toSign.typedData`
-and send the signature to
-`POST /v1/intents/:id/approve` as `{ "hash": toSign.hash, "signature": "0x…" }`. After that the answer is `stale_quote`:
-cancel the order and place it again with a new `clientId`, or approve it at its `approvalUrl`.
+`PolicyModule`, then review the account and order details. Each quote lasts about a minute within the 15-minute
+approval window. Before `order.quoteExpiresAt`, sign the complete `toSign.typedData` and send the signature to
+`POST /v1/intents/:id/approve` as `{ "hash": toSign.hash, "signature": "0x…" }`. On `stale_quote`, open the
+order's `approvalUrl` to review the latest quote. Check the result of the original order before placing another.
 
 Reading connection limits and placing a stop or limit order require the connection's key. Owners can read and
 cancel stop and limit orders across their connections. When filtering by `clientId`, check `connectionId` because
