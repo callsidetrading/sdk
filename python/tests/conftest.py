@@ -6,10 +6,10 @@ import pytest
 
 from callside import _core
 
-# CrewAI installs only on Python 3.10 to 3.13, and Google's ADK only on 3.11 and later.
+# CrewAI installs only on Python 3.10 to 3.13, and Google's ADK and LlamaIndex only on 3.11 and later.
 collect_ignore = [
     *(["test_crewai.py"] if sys.version_info >= (3, 14) else []),
-    *(["test_adk.py"] if sys.version_info < (3, 11) else []),
+    *(["test_adk.py", "test_llamaindex.py"] if sys.version_info < (3, 11) else []),
 ]
 
 

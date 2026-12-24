@@ -95,6 +95,13 @@ and `get_token`, through its `adk` extra on Python 3.11 or later. They are held 
 [offline example](python/examples/adk_market.py) runs an agent turn on ADK's own mock model. See
 [Google ADK tools](python/README.md#google-adk-tools).
 
+## LlamaIndex
+
+The [Python SDK](python/README.md) gives LlamaIndex agents the same tools as `list_tokens` and `get_token`, as
+`FunctionTool`s through its `llamaindex` extra on Python 3.11 or later. They are held to the same shared answers. The
+[offline example](python/examples/llamaindex_market.py) runs an agent turn on LlamaIndex's own mock model. See
+[LlamaIndex tools](python/README.md#llamaindex-tools).
+
 ## Claude Agent SDK
 
 [examples/claude-agent](examples/claude-agent/README.md) is an agent built on Anthropic's Claude Agent SDK that trades

@@ -1,9 +1,12 @@
-"""What the CrewAI and ADK tools share with the TypeScript SDK's src/tools.ts: descriptions, input rules and results."""
+"""What the Python agent tools share with the TypeScript SDK's src/tools.ts: descriptions, input rules and results."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, with_config
+from typing_extensions import NotRequired, TypedDict
 
 from .types import Token, TokenDetail, TokenList
 
@@ -33,6 +36,42 @@ READ_FAILED = {"ok": False, "error": {"code": "read_failed", "message": "Callsid
 def whole(value: object) -> object:
     # JSON has one kind of number, so 5.0 is the integer 5, as it is for the TypeScript tools.
     return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+# ADK and LlamaIndex hand a tool the model's arguments as they came, so for their tools these types do all the checking.
+# A field can be left out, but an explicit null is refused, as the AI SDK and LangChain tools refuse it: the schema the
+# model sees has no null.
+
+
+@with_config(ConfigDict(extra="forbid"))
+class ListTokensInput(TypedDict):
+    query: NotRequired[Annotated[str, StringConstraints(strict=True, pattern=QUERY_PATTERN), Field(description=QUERY)]]
+    includeUntradable: NotRequired[Annotated[bool, Field(strict=True, description=INCLUDE_UNTRADABLE)]]
+    limit: NotRequired[Annotated[int, Field(strict=True, ge=1, le=50, description=LIMIT), BeforeValidator(whole)]]
+
+
+@with_config(ConfigDict(extra="forbid"))
+class GetTokenInput(TypedDict):
+    symbol: Annotated[str, StringConstraints(strict=True, pattern=SYMBOL_PATTERN), Field(description=SYMBOL)]
+
+
+def parameters(schema: dict[str, Any]) -> dict[str, Any]:
+    """The JSON schema the model sees for one of the input types above, as the TypeScript tools define it."""
+    properties = {
+        name: {key: value for key, value in field.items() if key != "title"}
+        for name, field in schema["properties"].items()
+    }
+    required = {"required": schema["required"]} if schema.get("required") else {}
+    return {"type": "object", "properties": properties, **required, "additionalProperties": False}
+
+
+def refusal(error: ValidationError) -> dict[str, Any]:
+    """`bad_input`, naming each field at fault so the model can correct the call."""
+    problems = "; ".join(
+        f"{'.'.join(str(part) for part in problem['loc']) or 'arguments'}: {problem['msg']}"
+        for problem in error.errors()
+    )
+    return {"ok": False, "error": {"code": "bad_input", "message": problems}}
 
 
 def utc_now() -> datetime:

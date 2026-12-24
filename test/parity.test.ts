@@ -18,7 +18,7 @@ import shared from './parity.json';
 type Name = 'listTokens' | 'getToken';
 type Call = (name: Name, input: unknown) => Promise<unknown>;
 
-/** A client answering from parity.json, which python/tests holds the CrewAI and ADK tools to as well. */
+/** A client answering from parity.json, which python/tests holds the CrewAI, ADK and LlamaIndex tools to as well. */
 const standIn = () => {
   const answers: Record<string, { status: number; body: unknown }> = shared.answers;
   const reads: string[] = [];
@@ -121,7 +121,7 @@ describe('behaviour', () => {
 
   // The adapters differ on these, so parity.json keeps them apart from the refusals. The OpenAI Agents SDK and Mastra,
   // like CrewAI, have an OpenAI model send null for each field it leaves out, and read null as left out. The AI SDK and
-  // LangChain tools refuse null, and so do the Python ADK tools.
+  // LangChain tools refuse null, and so do the Python ADK and LlamaIndex tools.
   test.each(shared.nulls.map(({ tool, input }): [Name, object] => [tool as Name, input]))(
     '%s input %j is refused by the AI SDK and LangChain tools and read as left out by the Agents and Mastra tools',
     async (name, input) => {

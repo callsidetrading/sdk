@@ -5,4 +5,4 @@ from ._core import CallsideError
 from ._sync import Callside, Wallet
 
 __all__ = ["AsyncCallside", "AsyncWallet", "Callside", "CallsideError", "Wallet"]
-__version__ = "0.1.2"
+__version__ = "0.1.3"

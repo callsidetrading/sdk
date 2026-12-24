@@ -19,60 +19,19 @@ import asyncio
 import copy
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Any
 
 from google.adk.agents.llm_agent import ToolUnion
 from google.adk.tools.tool_context import ToolContext
 from google.genai import types
-from pydantic import BeforeValidator, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError, with_config
-from typing_extensions import NotRequired, TypedDict
+from pydantic import TypeAdapter, ValidationError
 
 from . import _tools
 from ._async import AsyncCallside
 from ._sync import Callside
-
-# ADK hands a tool the model's arguments as they came, so these types do all the checking. A field can be left out,
-# but an explicit null is refused, as the AI SDK and LangChain tools refuse it: the schema the model sees has no null.
-
-
-@with_config(ConfigDict(extra="forbid"))
-class ListTokensInput(TypedDict):
-    query: NotRequired[
-        Annotated[str, StringConstraints(strict=True, pattern=_tools.QUERY_PATTERN), Field(description=_tools.QUERY)]
-    ]
-    includeUntradable: NotRequired[Annotated[bool, Field(strict=True, description=_tools.INCLUDE_UNTRADABLE)]]
-    limit: NotRequired[
-        Annotated[int, Field(strict=True, ge=1, le=50, description=_tools.LIMIT), BeforeValidator(_tools.whole)]
-    ]
-
-
-@with_config(ConfigDict(extra="forbid"))
-class GetTokenInput(TypedDict):
-    symbol: Annotated[
-        str, StringConstraints(strict=True, pattern=_tools.SYMBOL_PATTERN), Field(description=_tools.SYMBOL)
-    ]
-
+from ._tools import GetTokenInput, ListTokensInput
 
 Read = Callable[[Any], Awaitable[dict[str, Any]]]
-
-
-def _parameters(given: TypeAdapter[Any]) -> dict[str, Any]:
-    """The JSON schema the model sees, with the fields, bounds and descriptions of the TypeScript tools."""
-    schema = given.json_schema()
-    properties = {
-        name: {key: value for key, value in field.items() if key != "title"}
-        for name, field in schema["properties"].items()
-    }
-    required = {"required": schema["required"]} if schema.get("required") else {}
-    return {"type": "object", "properties": properties, **required, "additionalProperties": False}
-
-
-def _refusal(error: ValidationError) -> dict[str, Any]:
-    problems = "; ".join(
-        f"{'.'.join(str(part) for part in problem['loc']) or 'arguments'}: {problem['msg']}"
-        for problem in error.errors()
-    )
-    return {"ok": False, "error": {"code": "bad_input", "message": problems}}
 
 
 class _Read(BaseTool):
@@ -83,14 +42,16 @@ class _Read(BaseTool):
 
     def _get_declaration(self) -> types.FunctionDeclaration:
         return types.FunctionDeclaration(
-            name=self.name, description=self.description, parameters_json_schema=_parameters(self._given)
+            name=self.name,
+            description=self.description,
+            parameters_json_schema=_tools.parameters(self._given.json_schema()),
         )
 
     async def run_async(self, *, args: dict[str, Any], tool_context: ToolContext) -> dict[str, Any]:
         try:
             given = self._given.validate_python(args)
         except ValidationError as error:
-            return _refusal(error)
+            return _tools.refusal(error)
         try:
             return await self._read(given)
         except Exception:

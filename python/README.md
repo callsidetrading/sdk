@@ -18,8 +18,9 @@ uv add "callside-sdk @ git+https://github.com/callsidetrading/sdk#subdirectory=p
 ```
 
 For repeatable builds, pin a commit by adding `@` and its hash after `sdk`, as the
-[Python SDK guide](https://docs.callsidetrading.com/developers/python/) does. For the [CrewAI tools](#crewai-tools) or
-the [Google ADK tools](#google-adk-tools), install the `crewai` or `adk` extra instead.
+[Python SDK guide](https://docs.callsidetrading.com/developers/python/) does. For the [CrewAI tools](#crewai-tools),
+the [Google ADK tools](#google-adk-tools) or the [LlamaIndex tools](#llamaindex-tools), install the `crewai`, `adk` or
+`llamaindex` extra instead.
 
 ## Read the market
 
@@ -248,6 +249,61 @@ uv run --python 3.12 --no-dev --extra adk --with pytest \
   python examples/adk_market.py
 ```
 
+## LlamaIndex tools
+
+`callside.llamaindex` gives a [LlamaIndex](https://github.com/run-llama/llama_index) agent the same read-only tools as
+`list_tokens` and `get_token`, as `FunctionTool`s. They take the same inputs within the same limits and return the same
+results, with prices per share and any trading hold. They need no key and cannot place orders. The extra adds
+`llama-index-core` 0.14.26 or a later 0.14 release, which needs Python 3.11 or later.
+
+```sh
+pip install "callside-sdk[llamaindex] @ git+https://github.com/callsidetrading/sdk#subdirectory=python"
+```
+
+The tools arrived in version 0.1.3. If an earlier version is installed, the same command upgrades it.
+
+```python
+from llama_index.core.agent.workflow import FunctionAgent
+from llama_index.core.llms.function_calling import FunctionCallingLLM
+
+from callside import AsyncCallside
+from callside.llamaindex import callside_tools
+
+
+async def inspect_market(llm: FunctionCallingLLM) -> str:
+    async with AsyncCallside("https://callsidetrading.com") as market:
+        agent = FunctionAgent(
+            name="market_reader",
+            system_prompt="Report prices and any trading hold. Never trade.",
+            tools=callside_tools(market),
+            llm=llm,
+        )
+        return str(await agent.run(user_msg="What does NVDA cost?"))
+```
+
+Pass any LlamaIndex model with tool calling, such as one from `llama-index-llms-openai`, `llama-index-llms-anthropic`
+or `llama-index-llms-google-genai`, each installed on its own. Your provider may charge for model requests.
+`callside_tools` also takes a `Callside`, which reads in a worker thread so the agent's event loop keeps running.
+
+The model reads each result as JSON with `ok`, and `ToolOutput.raw_output` holds the same result as a dictionary.
+`list_tokens` returns up to 20 tokens unless `limit` is set from 1 to 50, and `includeUntradable` adds tokens that
+cannot trade on Callside. `get_token` adds the reference prices and `chainlinkAgeSeconds`, the age of the Chainlink
+price. A failed read returns `ok: false` with `read_failed` and a fixed message.
+
+LlamaIndex checks no tool call against its schema, so the tools check each one before anything is read, as the ADK
+tools do. A call that fails returns `ok: false` with `bad_input` and names each field at fault, so the model can
+correct it. That covers a malformed symbol, an out-of-range `limit`, a field the tool does not define and an explicit
+`null`. LlamaIndex's model integrations build the schema the model sees from the TypeScript tools' definitions, which
+have no `null` in them, so a model leaves a field out instead.
+
+`examples/llamaindex_market.py` runs one agent turn on LlamaIndex's own mock model, with fictional tokens and no
+network or key: the model reads the market, reads DEMO, sends a malformed symbol that is refused, then answers.
+
+```sh
+uv run --python 3.12 --no-dev --extra llamaindex \
+  python examples/llamaindex_market.py
+```
+
 ## Sign as the owner
 
 Pass `wallet=Wallet(account, sign_message)` in place of `key` to sign each request with the wallet that owns the
@@ -283,8 +339,8 @@ uv run pytest
 ```
 
 The tests answer every request from fixtures. Public reads were recorded from the live API. Account answers follow the
-OpenAPI schema. `uv sync` also installs CrewAI on Python 3.10 to 3.13 and ADK on 3.11 and later. Where each is
-installed, its tools are held to [`test/parity.json`](../test/parity.json), the same answers as the TypeScript tools.
-Elsewhere its tests are skipped.
+OpenAPI schema. `uv sync` also installs CrewAI on Python 3.10 to 3.13, and ADK and LlamaIndex on 3.11 and later.
+Where each is installed, its tools are held to [`test/parity.json`](../test/parity.json), the same answers as the
+TypeScript tools. Elsewhere its tests are skipped.
 `CALLSIDE_LIVE=1 uv run pytest -m live` reads the live public API and compares the types with the published
 [OpenAPI spec](https://docs.callsidetrading.com/openapi.json).
