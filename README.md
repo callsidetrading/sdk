@@ -71,6 +71,17 @@ See the [setup, unpaid preview and recovery guide](examples/openrouter.md) and t
 [market reader example](examples/openrouter.ts). Build from this checkout. The earlier installation pin predates
 this entry point.
 
+## Mastra
+
+The optional `@callside/sdk/mastra` entry point gives Mastra the same `listTokens` and `getToken` tools, built with
+`createTool` and marked read-only for MCP clients. Add `callsideTools(callside)` to an `Agent`'s `tools`. Mastra checks
+each call against the shared schema before a tool runs, so arguments that fail never reach Callside and the model gets
+Mastra's validation error instead. Mastra reads a `null` field as left out, because the schema it sends OpenAI models
+has them send `null` for every `listTokens` field they skip. It also drops any unknown field set to `null`. The
+[offline example](examples/mastra.ts) runs an agent turn on the AI SDK's mock model, so it needs no model provider or
+network. Run it with `bun examples/mastra.ts`. The adapter was tested with `@mastra/core@1.89.0` and `zod@4.6.7`, and
+the example also uses `ai@7.1.7`. Mastra needs Node.js 22.13 or later. Use the checkout containing the example.
+
 ## CrewAI
 
 The [Python SDK](python/README.md) gives CrewAI agents the same tools as `list_tokens` and `get_token`, through its
