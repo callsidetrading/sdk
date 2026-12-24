@@ -58,6 +58,7 @@
     "dist",
     "src",
     "examples",
+    "!examples/claude-agent",
     "API.md",
     "CHANGELOG.md"
   ],

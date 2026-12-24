@@ -1,0 +1,10 @@
+{
+  "id": "builders-2027-01",
+  "symbol": "NVDA",
+  "start": "2027-01-04",
+  "end": "2027-02-26",
+  "closesAt": "2027-01-03T16:00:00.000Z",
+  "capacity": 32,
+  "remaining": 32,
+  "open": true
+}

@@ -95,6 +95,14 @@ and `get_token`, through its `adk` extra on Python 3.11 or later. They are held 
 [offline example](python/examples/adk_market.py) runs an agent turn on ADK's own mock model. See
 [Google ADK tools](python/README.md#google-adk-tools).
 
+## Claude Agent SDK
+
+[examples/claude-agent](examples/claude-agent/README.md) is an agent built on Anthropic's Claude Agent SDK that trades
+the paper competition inside limits set in code. It checks each decision against an allowed list of symbols, trading
+holds and dollar limits per decision and UTC day. The daily total resets on restart. The example defaults to a dry
+run and can only submit simulated decisions. It has its own dependencies outside the npm package. Run
+`bun offline.ts` in the example directory for a local session with a scripted model.
+
 ## Claude Code
 
 This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that

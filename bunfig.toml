@@ -1,0 +1,3 @@
+[test]
+# examples/claude-agent has its own dependencies and runs its tests from its own directory.
+pathIgnorePatterns = ["examples/**"]
