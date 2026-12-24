@@ -353,16 +353,23 @@
     { "tool": "getToken", "input": { "symbol": "NVDA\n" } },
     { "tool": "getToken", "input": { "symbol": 7 } },
     { "tool": "getToken", "input": { "symbol": null } },
+    { "tool": "getToken", "input": { "symbol": ["NVDA"] } },
     { "tool": "getToken", "input": { "symbol": "AAPL", "key": "x" } },
     { "tool": "getToken", "input": { "symbol": "../account", "key": null } },
     { "tool": "listTokens", "input": { "url": "x" } },
     { "tool": "listTokens", "input": { "url": "x", "limit": null } },
     { "tool": "listTokens", "input": { "query": "https://example.com" } },
+    { "tool": "listTokens", "input": { "query": "" } },
     { "tool": "listTokens", "input": { "includeUntradable": "true" } },
+    { "tool": "listTokens", "input": { "includeUntradable": 1 } },
     { "tool": "listTokens", "input": { "limit": 0 } },
     { "tool": "listTokens", "input": { "limit": 1.5 } },
     { "tool": "listTokens", "input": { "limit": 51 } },
     { "tool": "listTokens", "input": { "limit": "5" } },
     { "tool": "listTokens", "input": { "limit": true } }
+  ],
+  "nulls": [
+    { "tool": "listTokens", "input": { "limit": null } },
+    { "tool": "listTokens", "input": { "query": null, "includeUntradable": null, "limit": null } }
   ]
 }

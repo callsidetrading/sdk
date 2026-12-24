@@ -4,18 +4,19 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "callside-sdk"
-version = "0.1.1"
+version = "0.1.2"
 description = "Python client for Callside: stock token prices, quotes, orders, stops and limits on Robinhood Chain."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = ["httpx>=0.28.1,<0.30"]
-keywords = ["callside", "trading", "stock-tokens", "robinhood-chain", "agents", "crewai"]
+keywords = ["callside", "trading", "stock-tokens", "robinhood-chain", "agents", "crewai", "google-adk"]
 classifiers = ["Programming Language :: Python :: 3", "Typing :: Typed"]
 
 [project.optional-dependencies]
-# CrewAI supports Python 3.10 to 3.13 and needs httpx 0.28.
+# CrewAI supports Python 3.10 to 3.13 and needs httpx 0.28. Google's ADK needs Python 3.11 or later.
 crewai = ["crewai>=1.15.52,<2; python_version < '3.14'"]
+adk = ["google-adk>=2.16.1,<3; python_version >= '3.11'"]
 
 [project.urls]
 Homepage = "https://callsidetrading.com"
@@ -23,7 +24,7 @@ Documentation = "https://docs.callsidetrading.com/developers/python/"
 Source = "https://github.com/callsidetrading/sdk/tree/main/python"
 
 [dependency-groups]
-dev = ["callside-sdk[crewai]", "mypy==2.4.1", "pytest==9.2.0", "ruff==0.17.7"]
+dev = ["callside-sdk[crewai,adk]","mypy==2.4.1", "pytest==9.2.0", "ruff==0.17.7"]
 
 [tool.flit.module]
 name = "callside"
@@ -31,6 +32,8 @@ name = "callside"
 [tool.uv]
 # Every locked release, transitive ones included, was public for at least a week when this was set.
 exclude-newer = "2026-12-16T00:00:00Z"
+# CrewAI holds pydantic to 2.12, whose core has no wheels for Python 3.14 and later. ADK runs there on 2.14.
+constraint-dependencies = ["pydantic>=2.14; python_version >= '3.14'"]
 
 [tool.ruff]
 line-length = 120
@@ -48,12 +51,12 @@ python_version = "3.10"
 files = ["src", "tests", "examples"]
 
 [[tool.mypy.overrides]]
-# CrewAI, and the pydantic it brings, install only on Python 3.10 to 3.13.
-module = ["crewai.*", "pydantic.*"]
+# CrewAI installs only on Python 3.10 to 3.13, and Google's ADK only on 3.11 and later. Either brings pydantic.
+module = ["crewai.*", "google.adk.*", "google.genai.*", "pydantic.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["callside.crewai", "test_crewai"]
+module = ["callside.crewai", "test_crewai", "callside.adk"]
 disallow_subclassing_any = false
 
 [tool.pytest.ini_options]

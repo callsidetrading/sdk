@@ -4,10 +4,9 @@ import copy
 import json
 import os
 import runpy
-import socket
 from datetime import datetime
 from pathlib import Path
-from typing import Any, NoReturn, Protocol
+from typing import Any, Protocol
 
 import httpx
 import pytest
@@ -97,11 +96,13 @@ def test_refused_input_never_reaches_callside(case: dict[str, Any]) -> None:
     assert server.paths == []
 
 
-def test_null_fields_read_as_left_out() -> None:
+@pytest.mark.parametrize("case", SHARED["nulls"], ids=lambda case: f"{case['tool']} {as_json(case['input'])}")
+def test_null_fields_read_as_left_out(case: dict[str, Any]) -> None:
     named, server = stand_in()
-    list_tokens = named["listTokens"]
-    assert list_tokens.run(query=None, includeUntradable=None, limit=None) == list_tokens.run()
-    assert server.paths == ["/v1/tokens", "/v1/tokens"]
+    tool = named[case["tool"]]
+    assert tool.run(**case["input"]) == tool.run()
+    assert len(server.paths) == 2
+    assert server.paths[0] == server.paths[1]
 
 
 def test_arguments_go_by_name() -> None:
@@ -163,19 +164,6 @@ class Scripted(BaseLLM):
     def seen(self) -> str:
         """Everything the model was sent after its tool call."""
         return " ".join(str(message["content"]) for message in self.prompts[1])
-
-
-@pytest.fixture
-def offline(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuses every connection and name lookup. Local socket pairs, which asyncio needs, still work."""
-
-    def refuse(*_: Any, **__: Any) -> NoReturn:
-        raise AssertionError("Something reached for the network.")
-
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr(socket.socket, "connect_ex", refuse)
-    monkeypatch.setattr(socket, "create_connection", refuse)
-    monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
 class Run(Protocol):

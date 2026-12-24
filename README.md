@@ -88,6 +88,13 @@ The [Python SDK](python/README.md) gives CrewAI agents the same tools as `list_t
 `crewai` extra. A shared test file, [test/parity.json](test/parity.json), holds them to the same answers as the
 TypeScript tools. See [CrewAI tools](python/README.md#crewai-tools).
 
+## Google ADK
+
+The [Python SDK](python/README.md) gives agents built on Google's Agent Development Kit the same tools as `list_tokens`
+and `get_token`, through its `adk` extra on Python 3.11 or later. They are held to the same shared answers. The
+[offline example](python/examples/adk_market.py) runs an agent turn on ADK's own mock model. See
+[Google ADK tools](python/README.md#google-adk-tools).
+
 ## Claude Code
 
 This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that
