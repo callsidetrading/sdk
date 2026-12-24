@@ -1,14 +1,15 @@
 # Paper trading agent on the Claude Agent SDK
 
 An agent built on Anthropic's [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) that trades a
-Callside [paper competition](https://callsidetrading.com/competition/) entry. Every decision is simulated. The agent
-can reach only the paper service and public market data, and the code checks each decision against the limits
-before it can be recorded.
+Callside [paper competition](https://callsidetrading.com/competition/) entry. Every decision is simulated. The Callside tools read public market data and check limits in code before
+recording a decision with the paper service.
 
 ## Tools
 
-The agent gets five tools from an in-process MCP server and nothing else. It has no shell, file or web tools, loads no
-settings or plugins from disk, and any call outside these five is denied.
+The example registers five tools in an in-process MCP server and disables built-in tools. A hook denies any tool
+call outside this list. The session skips user, project and local settings. Managed policies, enforced plugins
+and global configuration can still apply. Review [the SDK settings](https://code.claude.com/docs/en/agent-sdk/claude-code-features)
+before using credentials.
 
 | Tool                  | What it does                                                               |
 | --------------------- | -------------------------------------------------------------------------- |
@@ -20,7 +21,8 @@ settings or plugins from disk, and any call outside these five is denied.
 
 ## Limits
 
-Only the operator sets these, through the environment. No tool takes them as input.
+The scripted session in `offline.ts` always uses the defaults below. It ignores these environment variables.
+When running `agent.ts`, the operator can change them before starting the process. No tool takes them as input.
 
 | Variable                 | Default | Limit                                                |
 | ------------------------ | ------- | ---------------------------------------------------- |
