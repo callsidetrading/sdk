@@ -1,0 +1,17 @@
+{
+  "name": "callside-agentkit-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "offline": "bun offline.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@coinbase/agentkit": "0.10.4",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@coinbase/agentkit-model-context-protocol": "0.2.0",
+    "@types/bun": "1.4.5"
+  }
+}

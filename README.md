@@ -110,6 +110,14 @@ holds and dollar limits per decision and UTC day. The daily total resets on rest
 run and can only submit simulated decisions. It has its own dependencies outside the npm package. Run
 `bun offline.ts` in the example directory for a local session with a scripted model.
 
+## Coinbase AgentKit
+
+[examples/agentkit](examples/agentkit/README.md) is a Callside action provider for Coinbase AgentKit. Its actions,
+`list_tokens` and `get_token`, read public prices and trading holds. The example uses a separate Callside client
+without a key or wallet. Neither action calls the AgentKit wallet. AgentKit itself reads the wallet's network during
+setup, and constructing its wallet provider can send telemetry to Coinbase. The example keeps AgentKit 0.10.4 and
+Zod 3 outside the SDK package. `bun offline.ts` runs both actions with no key, wallet or network.
+
 ## Claude Code
 
 This repository is also a Claude Code plugin marketplace. The [Callside plugin](plugin/README.md) adds a skill that

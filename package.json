@@ -59,6 +59,7 @@
     "src",
     "examples",
     "!examples/claude-agent",
+    "!examples/agentkit",
     "API.md",
     "CHANGELOG.md"
   ],
